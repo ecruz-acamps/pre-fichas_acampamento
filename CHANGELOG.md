@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 2.34.0 — Integração com o Quadrante
+
+- **Configurações → Integração com o Quadrante** (só administrador): **Gerar chave** mostra a chave uma única vez, para colar no Quadrante (Configurações › Pré-fichas). Gerar outra invalida a anterior; **Revogar chave** corta o acesso. Só o hash (sha256) fica no banco.
+- **Missão criada no Quadrante cria o acampamento aqui** (mesmo número e modalidade, com as datas). Editar a missão atualiza o acampamento. Se o acampamento já tinha sido cadastrado à mão, ele é **ligado** à missão em vez de duplicar.
+- **"QUADRANTE OK - Liberar Evangelização" no Quadrante tira da fila** os neocampistas da missão, pelo **CPF**: cada um é registrado no acampamento (status **participou**), com a **tribo** (a cor do Quadrante é casada com as tribos cadastradas aqui; "TRIBO AMARELA" → "Amarelo"). Se o CPF tem mais de uma pré-ficha, vale a que está na fila. O Quadrante recebe um relatório: tirados da fila, tribo atualizada, CPFs não encontrados, tribos que não existem aqui.
+- **Reenviar** (no Quadrante) atualiza trocas de tribo e devolve à fila, como **Confirmado**, quem foi retirado das fichas da missão. Só os registros feitos pelo Quadrante são desfeitos; os feitos à mão aqui nunca mudam.
+- Tudo fica no histórico da ficha com "(pelo Quadrante)". API: `/api/integracao/v1` com `Authorization: Bearer <chave>` (limite por minuto; recusa sem a ativação do sistema).
+- O registro e a remoção de participação da tela de Acampamentos passaram a usar o mesmo código da integração (mesmo comportamento de antes).
+
 ## 2.33.0 — Avisos no celular quando a situação da pré-ficha muda
 
 - **Configurações → Área do participante → "Enviar aviso no celular quando a situação da pré-ficha mudar"** (desligado por padrão). Ligado, a área do participante mostra **"Receber avisos no celular"**: a pessoa toca, o celular pergunta e, se ela aceitar, recebe um aviso a cada mudança de situação (aguardando, em contato, confirmado, participou). Desistência feita pela própria pessoa não gera aviso.

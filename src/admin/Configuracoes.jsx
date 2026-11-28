@@ -1,5 +1,6 @@
 import SsoMicrosoft from './SsoMicrosoft.jsx'
 import ImportarFichas from './ImportarFichas.jsx'
+import IntegracaoQuadrante from './IntegracaoQuadrante.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { carregarMarca, TextoMarca } from '../lib/marca.jsx'
@@ -506,6 +507,7 @@ export default function Configuracoes({ marca, onSalvar }) {
         <aside className="config-previa"><Previa m={m} logoUrl={logoUrl} /></aside>
       </div>
       <div className="cartao config-publicacao"><Publicacao nomeCurto={m.nomeCurto || m.nome} /></div>
+      <div className="cartao config-publicacao"><IntegracaoQuadrante /></div>
       <ImportarFichas />
     </>
   )

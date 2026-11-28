@@ -11,6 +11,7 @@ import { construirApp } from '../app.js'
 import { lerConfig } from '../config.js'
 import { criarPool, migrar } from '../db.js'
 import { invalidarMarca } from '../marca.js'
+import { TRIBOS_PADRAO } from '../../shared/marca.js'
 import { esquecerLicenca, gerarHashChave } from '../licenca.js'
 import { _codigoNoPasso, passoAtual } from '../totp.js'
 import { gerarHash } from '../senha.js'
@@ -2816,4 +2817,144 @@ describe('API', { skip: pular }, () => {
     })
   })
 
+  // ------------------------------------------------------------------ integração com o Quadrante
+  describe('integração com o Quadrante', () => {
+    let chave
+    const api = (method, url, payload, token = chave) =>
+      app.inject({ method, url, headers: token ? { authorization: `Bearer ${token}` } : {}, payload })
+    const ficha = async (nome, cpf, extra = {}) => {
+      assert.equal((await enviar({ nome_completo: nome, ...extra })).statusCode, 201)
+      const id = await idPorNome(nome)
+      await pool.query('update pre_fichas set cpf = $1 where id = $2', [cpf, id])
+      return id
+    }
+    const status = async (id) => (await pool.query('select status from pre_fichas where id = $1', [id])).rows[0].status
+
+    before(async () => {
+      // tribos padrão (os testes da marca, que rodam antes, trocam a lista)
+      const r = await req('admin', 'PUT', '/api/admin/marca', { tribos: TRIBOS_PADRAO })
+      assert.equal(r.statusCode, 200)
+      invalidarMarca()
+    })
+
+    test('só o admin gera a chave; ela aparece uma vez e a anterior deixa de valer', async () => {
+      assert.equal((await req('equipe', 'POST', '/api/admin/integracao/chave')).statusCode, 403)
+      const r1 = await req('admin', 'POST', '/api/admin/integracao/chave')
+      assert.equal(r1.statusCode, 200)
+      const antiga = r1.json().chave
+      assert.match(antiga, /^pfq_[A-Za-z0-9_-]{40}$/)
+      chave = (await req('admin', 'POST', '/api/admin/integracao/chave')).json().chave
+      assert.equal((await api('GET', '/api/integracao/v1/status', undefined, antiga)).statusCode, 401)
+      const lista = (await req('admin', 'GET', '/api/admin/integracao')).json()
+      assert.equal(lista.chaves.length, 1)
+      assert.equal(lista.chaves[0].prefixo, chave.slice(0, 10))
+      assert.ok(!JSON.stringify(lista).includes(chave))   // a chave nunca volta para a tela
+      const { rows } = await pool.query('select chave_hash from integracao_chaves')
+      assert.ok(rows.every((x) => !x.chave_hash.includes(chave)))
+    })
+
+    test('sem chave, chave errada ou cookie de sessão: 401', async () => {
+      assert.equal((await api('GET', '/api/integracao/v1/status', undefined, null)).statusCode, 401)
+      assert.equal((await api('GET', '/api/integracao/v1/status', undefined, 'pfq_' + 'x'.repeat(40))).statusCode, 401)
+      assert.equal((await app.inject({ method: 'GET', url: '/api/integracao/v1/status', headers: como('admin') })).statusCode, 401)
+      const s = await api('GET', '/api/integracao/v1/status')
+      assert.equal(s.statusCode, 200)
+      assert.ok(s.json().modalidades.includes('senior'))
+      assert.ok(s.json().tribos.includes('Azul'))
+    })
+
+    test('missão cria o acampamento; editar atualiza; mesmo número e modalidade à mão é ligado, sem duplicar', async () => {
+      const r = await api('PUT', '/api/integracao/v1/missoes/101', { numero: 960, modalidade: 'JUVENIL', data_inicio: '2027-03-01', data_fim: '2027-03-03' })
+      assert.equal(r.statusCode, 201)
+      assert.equal(r.json().acao, 'criado')
+      assert.equal(r.json().nome, '960º Juvenil')
+      const e = await api('PUT', '/api/integracao/v1/missoes/101', { numero: 960, modalidade: 'juvenil', data_inicio: '2027-03-02', data_fim: '2027-03-04' })
+      assert.equal(e.json().acao, 'atualizado')
+      assert.equal(e.json().acampamento.data_inicio, '2027-03-02')
+      // cadastrado à mão antes: liga
+      const manual = (await req('equipe', 'POST', '/api/admin/acampamentos', { numero: 961, modalidade: 'juvenil' })).json().id
+      const l = await api('PUT', '/api/integracao/v1/missoes/102', { numero: 961, modalidade: 'juvenil', data_inicio: '2027-05-01' })
+      assert.equal(l.json().acao, 'ligado')
+      assert.equal(l.json().acampamento.id, manual)
+      // outra missão não pega um acampamento já ligado; a missão 101 não pode virar o 61º
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/103', { numero: 961, modalidade: 'juvenil' })).statusCode, 409)
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/101', { numero: 961, modalidade: 'juvenil' })).statusCode, 409)
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/104', { numero: 1, modalidade: 'xyz' })).statusCode, 400)
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/abc', { numero: 1, modalidade: 'fac' })).statusCode, 400)
+      const { rows } = await pool.query('select count(*)::int n from acampamentos where numero in (960, 961)')
+      assert.equal(rows[0].n, 2)
+    })
+
+    test('Liberar Evangelização: quem está nas fichas sai da fila com a tribo; relatório dos não encontrados', async () => {
+      const ana = await ficha('Ana Integração', '11122233344')
+      const bia = await ficha('Bia Integração', '22233344455')
+      const caio = await ficha('Caio Integração', '33344455566')
+      // CPF com duas pré-fichas: vale a que está na fila
+      const velha = await ficha('Dani Antiga', '44455566677')
+      await pool.query(`update pre_fichas set status = 'desistiu' where id = $1`, [velha])
+      const dani = await ficha('Dani Nova', '44455566677')
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/999/participantes', { participantes: [] })).statusCode, 404)
+      const r = await api('PUT', '/api/integracao/v1/missoes/101/participantes', {
+        participantes: [
+          { cpf: '111.222.333-44', nome: 'Ana', tribo: 'TRIBO AZUL' },
+          { cpf: '222.333.444-55', nome: 'Bia', tribo: 'TRIBO AMARELA' },
+          { cpf: '333.444.555-66', nome: 'Caio', tribo: 'TRIBO VERMELHA' },
+          { cpf: '444.555.666-77', nome: 'Dani', tribo: 'TRIBO PRETA' },
+          { cpf: '999.999.999-99', nome: 'Zé Sem Pré-ficha', tribo: 'TRIBO AZUL' },
+          { cpf: '123', nome: 'CPF Errado' },
+        ],
+      })
+      assert.equal(r.statusCode, 200)
+      const rel = r.json()
+      assert.equal(rel.acampamento, '960º Juvenil')
+      assert.deepEqual(rel.tiradosDaFila.map((x) => x.nome).sort(), ['Ana Integração', 'Bia Integração', 'Caio Integração', 'Dani Nova'])
+      assert.deepEqual(rel.naoEncontrados, [{ cpf: '99999999999', nome: 'Zé Sem Pré-ficha' }])
+      assert.deepEqual(rel.cpfInvalido, [{ nome: 'CPF Errado' }])
+      assert.deepEqual(rel.tribosDesconhecidas, ['TRIBO VERMELHA'])   // não há tribo vermelha cadastrada aqui
+      for (const id of [ana, bia, caio, dani]) assert.equal(await status(id), 'participou')
+      assert.equal(await status(velha), 'desistiu')
+      const { rows: tribos } = await pool.query(
+        `select f.nome_completo, pa.tribo, pa.origem from participacoes pa join pre_fichas f on f.id = pa.pre_ficha_id
+          join acampamentos a on a.id = pa.acampamento_id where a.quadrante_missao_id = 101 order by 1`)
+      assert.deepEqual(tribos.map((x) => [x.nome_completo, x.tribo, x.origem]), [
+        ['Ana Integração', 'Azul', 'quadrante'], ['Bia Integração', 'Amarelo', 'quadrante'],
+        ['Caio Integração', null, 'quadrante'], ['Dani Nova', 'Preto', 'quadrante']])
+      const h = await req('equipe', 'GET', `/api/admin/pre-fichas/${ana}/historico`)
+      assert.match(h.json()[0].observacao, /Fez o 960º Juvenil — tribo Azul \(pelo Quadrante\)/)
+    })
+
+    test('reenviar: troca de tribo é atualizada, quem saiu das fichas volta para a fila; registro feito à mão fica', async () => {
+      const ana = await idPorNome('Ana Integração')
+      const bia = await idPorNome('Bia Integração')
+      const caio = await idPorNome('Caio Integração')
+      const dani = await idPorNome('Dani Nova')
+      // a equipe registrou a Eva à mão no mesmo acampamento
+      const eva = await ficha('Eva Manual', '55566677788')
+      const acamp = (await pool.query('select id from acampamentos where quadrante_missao_id = 101')).rows[0].id
+      assert.equal((await req('equipe', 'PUT', `/api/admin/acampamentos/${acamp}/participantes/${eva}`, { tribo: 'Verde' })).statusCode, 200)
+      const r = await api('PUT', '/api/integracao/v1/missoes/101/participantes', {
+        participantes: [
+          { cpf: '11122233344', nome: 'Ana', tribo: 'TRIBO VERDE' },
+          { cpf: '22233344455', nome: 'Bia', tribo: 'TRIBO AMARELA' },
+          { cpf: '44455566677', nome: 'Dani', tribo: 'TRIBO PRETA' },
+        ],
+      })
+      const rel = r.json()
+      assert.deepEqual(rel.tiradosDaFila, [])
+      assert.deepEqual(rel.triboAtualizada.map((x) => [x.nome, x.tribo]), [['Ana Integração', 'Verde']])
+      assert.equal(rel.semMudanca, 2)
+      assert.deepEqual(rel.voltaramParaFila.map((x) => x.nome), ['Caio Integração'])
+      assert.equal(await status(caio), 'confirmado')
+      assert.equal(await status(eva), 'participou')   // à mão: o Quadrante não mexe
+      for (const id of [ana, bia, dani]) assert.equal(await status(id), 'participou')
+      const h = await req('equipe', 'GET', `/api/admin/pre-fichas/${caio}/historico`)
+      assert.match(h.json()[0].observacao, /Registro no 960º Juvenil removido \(pelo Quadrante\)/)
+    })
+
+    test('revogar a chave corta o acesso', async () => {
+      assert.equal((await req('admin', 'DELETE', '/api/admin/integracao/chave')).statusCode, 200)
+      assert.equal((await api('GET', '/api/integracao/v1/status')).statusCode, 401)
+      assert.equal((await req('admin', 'GET', '/api/admin/integracao')).json().chaves.length, 0)
+    })
+  })
 })
