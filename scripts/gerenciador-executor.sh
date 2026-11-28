@@ -258,6 +258,24 @@ acao_microsoft() { # arquivo do pedido
   (cd "/opt/$i" && timeout 300 docker compose up -d >/dev/null 2>&1) || { echo "✗ Gravado, mas falhou ao reiniciar $i."; return 1; }
   if [ "$hab" = true ]; then echo "✓ Login Microsoft ligado em $i."; else echo "✓ Login Microsoft desligado em $i."; fi
 }
+# ---------------------------------------------------------------- Integração com o Quadrante (por acampamento)
+# Liga/desliga a integração de UM acampamento: grava INTEGRACAO_QUADRANTE no .env dele e reinicia só esse sistema.
+# Ligada, aparece a tela "Integração com o Quadrante" (gerar a chave) e a API /api/integracao/v1 responde.
+# Pedido: {instancia, habilitar}
+acao_quadrante() { # arquivo do pedido
+  local p="$1" i hab f tmp
+  i="$(jq -r '.instancia // empty' "$p")"; hab="$(jq -r '.habilitar // false' "$p")"
+  f="$OPT/$i/.env"
+  casa "$i" "$RE_INST" && [ -f "$f" ] && [ ! -L "$f" ] || { echo "✗ Instância inválida."; return 1; }
+  tmp="$(mktemp "$OPT/$i/.env.XXXXXX")"
+  { grep -vE '^INTEGRACAO_QUADRANTE=' "$f" || true
+    printf 'INTEGRACAO_QUADRANTE=%s\n' "$([ "$hab" = true ] && echo true || echo false)"
+  } > "$tmp"
+  chmod --reference="$f" "$tmp" && mv -f "$tmp" "$f"
+  echo "→ $i: reiniciando o sistema para aplicar…"
+  (cd "$OPT/$i" && timeout 300 docker compose up -d >/dev/null 2>&1) || { echo "✗ Gravado, mas falhou ao reiniciar $i."; return 1; }
+  if [ "$hab" = true ]; then echo "✓ Integração com o Quadrante ligada em $i."; else echo "✓ Integração com o Quadrante desligada em $i."; fi
+}
 # ---------------------------------------------------------------- Apagar instância e trocar o link de acesso
 # Grava/atualiza uma variável no .env da instância (arquivo novo + mv, sem perder as permissões)
 env_definir() { # instancia CHAVE valor
@@ -483,6 +501,7 @@ processar() { # arquivo do pedido
     email-remover) acao_email_remover >> "$log" 2>&1 && ok=1 ;;
     email-aplicar) acao_email_aplicar >> "$log" 2>&1 && ok=1 ;;
     microsoft) acao_microsoft "$tmp" >> "$log" 2>&1 && ok=1 ;;
+    quadrante) acao_quadrante "$tmp" >> "$log" 2>&1 && ok=1 ;;
     apagar) acao_apagar "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-config) acao_backup_config "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-conectar) acao_backup_conectar >> "$log" 2>&1 && ok=1 ;;
@@ -528,12 +547,13 @@ coletar() {
     versao="$(git -C "/opt/$i" rev-parse --short HEAD 2>/dev/null || true)"
     saude=fora; curl -fsS -m 3 "http://127.0.0.1:${porta}/api/saude" >/dev/null 2>&1 && saude=ok
     mem="$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' 2>/dev/null | awk -v p="$proj" 'index($1,p"-")==1{split($2,a,"MiB"); s+=a[1]} END{if(s) printf "%.0f MB", s}')"
-    local msh=false mst msc msseg=false
+    local msh=false mst msc msseg=false qd=false
     case "$(valor_env "$i" MICROSOFT_HABILITADO)" in true|1|sim) msh=true ;; esac
+    case "$(valor_env "$i" INTEGRACAO_QUADRANTE)" in true|1|sim) qd=true ;; esac
     mst="$(valor_env "$i" MICROSOFT_TENANT_ID)"; msc="$(valor_env "$i" MICROSOFT_CLIENT_ID)"; [ -n "$(valor_env "$i" MICROSOFT_CLIENT_SECRET)" ] && msseg=true
-    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s}}' \
+    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s}}' \
       "$(json_str "$i")" "$(json_str "$nome")" "$(json_str "$url")" "$(json_str "$pub")" "${porta//[^0-9]/}" "$(json_str "$versao")" "$saude" "$(json_str "$mem")" \
-      "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg")")
+      "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg" "$qd")")
   done
   local lista; lista="$(IFS=,; echo "${itens[*]:-}")"
   printf '{"coletado_em":"%s","instancias":[%s]}\n' "$(date -Iseconds)" "$lista" > "$ESTADO/instancias.json.tmp" && mv -f "$ESTADO/instancias.json.tmp" "$ESTADO/instancias.json"

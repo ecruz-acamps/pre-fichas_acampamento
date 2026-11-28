@@ -222,6 +222,20 @@ test('login Microsoft por acampamento: valida, não vaza o segredo e só vale pa
   assert.equal((await fetch(`${url}/api/tarefas`, { method: 'POST', headers: H, body: JSON.stringify(ok) })).status, 401, 'sem login não liga nada')
 })
 
+test('integração com o Quadrante por acampamento: só instância que existe; o pedido leva só ligar/desligar', async () => {
+  const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
+  for (const instancia of ['prefichas-nao-existe', '../../etc', 'prefichas-sao-pedro; id'])
+    assert.equal((await post({ acao: 'quadrante', instancia, habilitar: true })).status, 400, instancia)
+  const antes = new Set(readdirSync(join(base_, 'pedidos')))
+  assert.equal((await post({ acao: 'quadrante', instancia: 'prefichas-sao-pedro', habilitar: true, extra: '$(id)' })).status, 201)
+  const novo = readdirSync(join(base_, 'pedidos')).find((f) => !antes.has(f))
+  const pedido = JSON.parse(readFileSync(join(base_, 'pedidos', novo), 'utf8'))
+  assert.equal(pedido.acao, 'quadrante'); assert.equal(pedido.instancia, 'prefichas-sao-pedro'); assert.equal(pedido.habilitar, true)
+  assert.equal(pedido.extra, undefined, 'campos extras não passam para o executor')
+  assert.equal((await post({ acao: 'quadrante', instancia: 'prefichas-sao-pedro', habilitar: 'sim' })).status, 201)
+  assert.equal((await fetch(`${url}/api/tarefas`, { method: 'POST', headers: H, body: JSON.stringify({ acao: 'quadrante', instancia: 'prefichas-sao-pedro', habilitar: true }) })).status, 401, 'sem login não liga nada')
+})
+
 test('apagar instância e trocar link: validam o pedido (nome digitado, instância que existe, endereço) e protegem o gerenciador e o proxy', async () => {
   const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
   const I = 'prefichas-sao-pedro'

@@ -86,6 +86,8 @@ services:
       MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-}
       MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
       MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      # Integração com o Quadrante: ligada pelo painel central (Instâncias → Quadrante)
+      INTEGRACAO_QUADRANTE: ${INTEGRACAO_QUADRANTE:-}
       # Aviso de atualização (GitHub)
       ATUALIZACAO_VERIFICAR: ${ATUALIZACAO_VERIFICAR:-true}
       ATUALIZACAO_REPO: ${ATUALIZACAO_REPO:-ecruz-acamps/pre-fichas_acampamento}

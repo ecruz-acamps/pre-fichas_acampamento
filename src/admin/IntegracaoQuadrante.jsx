@@ -39,7 +39,7 @@ export default function IntegracaoQuadrante() {
     try { await navigator.clipboard.writeText(chaveNova); setCopiado(true) } catch { /* sem permissão: a pessoa seleciona */ }
   }
 
-  if (!estado) return null
+  if (!estado || estado.disponivel === false) return null
   const chave = estado.chaves[0]
   return (
     <section>

@@ -2,6 +2,7 @@
 
 ## 2.34.0 — Integração com o Quadrante
 
+- **Ligada acampamento por acampamento, no painel central:** a lista de instâncias ganha a coluna **Quadrante** (ligar/desligar). Desligada por padrão: sem ligar, o acampamento não mostra a opção, não gera chave e a API da integração não responde. Ligar ou desligar grava `INTEGRACAO_QUADRANTE` só no `.env` daquele acampamento e reinicia só ele.
 - **Configurações → Integração com o Quadrante** (só administrador): **Gerar chave** mostra a chave uma única vez, para colar no Quadrante (Configurações › Pré-fichas). Gerar outra invalida a anterior; **Revogar chave** corta o acesso. Só o hash (sha256) fica no banco.
 - **Missão criada no Quadrante cria o acampamento aqui** (mesmo número e modalidade, com as datas). Editar a missão atualiza o acampamento. Se o acampamento já tinha sido cadastrado à mão, ele é **ligado** à missão em vez de duplicar.
 - **"QUADRANTE OK - Liberar Evangelização" no Quadrante tira da fila** os neocampistas da missão, pelo **CPF**: cada um é registrado no acampamento (status **participou**), com a **tribo** (a cor do Quadrante é casada com as tribos cadastradas aqui; "TRIBO AMARELA" → "Amarelo"). Se o CPF tem mais de uma pré-ficha, vale a que está na fila. O Quadrante recebe um relatório: tirados da fila, tribo atualizada, CPFs não encontrados, tribos que não existem aqui.

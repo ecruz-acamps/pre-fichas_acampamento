@@ -20,22 +20,29 @@ const NOTA = ' (pelo Quadrante)'
 
 export default async function rotasIntegracao(app) {
   const { pool } = app
+  // liga/desliga por acampamento no painel central (INTEGRACAO_QUADRANTE no .env); lido a cada requisição
+  const ligada = () => app.config.integracaoQuadrante === true
+  const DESLIGADA = 'A integração com o Quadrante está desligada neste acampamento (o responsável liga no painel central da VM).'
 
   // ---------------------------------------------------------------- tela de configurações (admin)
   const admin = () => ({ onRequest: [app.exigirAdmin] })
+  const adminLigada = () => ({ onRequest: [app.exigirAdmin, async (req, reply) => {
+    if (!ligada()) return reply.code(403).send({ mensagem: DESLIGADA })
+  }] })
 
   app.get('/api/admin/integracao', admin(), async () => {
+    if (!ligada()) return { disponivel: false }
     const { rows } = await pool.query(
       `select k.id, k.nome, k.prefixo, k.criado_em, k.ultimo_uso_em, u.nome as criado_por
          from integracao_chaves k left join usuarios u on u.id = k.criado_por
         where k.revogada_em is null order by k.criado_em desc`)
     const { rows: [{ ligados }] } = await pool.query(
       'select count(*)::int ligados from acampamentos where quadrante_missao_id is not null')
-    return { chaves: rows, acampamentosLigados: ligados }
+    return { disponivel: true, chaves: rows, acampamentosLigados: ligados }
   })
 
   // Gera uma chave nova (a anterior deixa de valer). A chave só aparece nesta resposta.
-  app.post('/api/admin/integracao/chave', { ...admin(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/api/admin/integracao/chave', { ...adminLigada(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const { chave, hash, prefixo } = gerarChave()
     await transacao(pool, async (db) => {
       await db.query('update integracao_chaves set revogada_em = now() where revogada_em is null')
@@ -45,7 +52,7 @@ export default async function rotasIntegracao(app) {
     return { chave, prefixo }
   })
 
-  app.delete('/api/admin/integracao/chave', admin(), async (req) => {
+  app.delete('/api/admin/integracao/chave', adminLigada(), async (req) => {
     const r = await pool.query('update integracao_chaves set revogada_em = now() where revogada_em is null')
     req.log.info({ usuario: req.usuario.id }, 'chave de integração do Quadrante revogada')
     return { ok: true, revogadas: r.rowCount }
@@ -53,6 +60,7 @@ export default async function rotasIntegracao(app) {
 
   // ---------------------------------------------------------------- API do Quadrante
   const exigirChave = async (req, reply) => {
+    if (!ligada()) return reply.code(404).send({ mensagem: DESLIGADA })
     const chave = chaveDoCabecalho(req.headers.authorization)
     if (!chave) return reply.code(401).send({ mensagem: 'Chave de integração ausente ou inválida.' })
     const { rows: [k] } = await pool.query(

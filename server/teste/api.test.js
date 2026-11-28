@@ -2830,7 +2830,18 @@ describe('API', { skip: pular }, () => {
     }
     const status = async (id) => (await pool.query('select status from pre_fichas where id = $1', [id])).rows[0].status
 
+    test('desligada no painel central (padrão): a tela some, não gera chave e a API não responde', async () => {
+      app.config.integracaoQuadrante = false
+      const r = await req('admin', 'GET', '/api/admin/integracao')
+      assert.equal(r.statusCode, 200)
+      assert.deepEqual(r.json(), { disponivel: false })
+      assert.equal((await req('admin', 'POST', '/api/admin/integracao/chave')).statusCode, 403)
+      assert.equal((await app.inject({ method: 'GET', url: '/api/integracao/v1/status', headers: { authorization: 'Bearer pfq_' + 'x'.repeat(40) } })).statusCode, 404)
+      app.config.integracaoQuadrante = true   // ligada no painel central para o resto dos testes
+    })
+
     before(async () => {
+      app.config.integracaoQuadrante = true
       // tribos padrão (os testes da marca, que rodam antes, trocam a lista)
       const r = await req('admin', 'PUT', '/api/admin/marca', { tribos: TRIBOS_PADRAO })
       assert.equal(r.statusCode, 200)

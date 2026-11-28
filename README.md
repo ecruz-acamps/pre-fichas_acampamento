@@ -357,6 +357,7 @@ Para manter um servidor existente na 1.0, veja a seção 11g do [manual de insta
 - Proteção contra robôs, limites de envio e CAPTCHA opcional.
 
 **Integração com o Quadrante** (sistema de gestão das missões)
+- **Escolha dos acampamentos:** no **painel central**, coluna **Quadrante** da lista de instâncias (ligar/desligar). Desligada por padrão; só nos acampamentos ligados aparece a opção abaixo e a API responde.
 - Em **Configurações → Integração com o Quadrante**, o administrador gera a chave (aparece uma vez) e cola no Quadrante, em **Configurações › Pré-fichas**.
 - Cada missão criada ou editada no Quadrante cria ou atualiza aqui o acampamento de mesmo número e modalidade (um já cadastrado à mão é ligado, sem duplicar).
 - O botão **"QUADRANTE OK - Liberar Evangelização"** do Quadrante tira da fila os neocampistas da missão pelo **CPF**, registrando o acampamento e a **tribo**; quem sai das fichas da missão volta para a fila como **Confirmado** no reenvio. Registros feitos à mão aqui nunca são desfeitos pelo Quadrante.
