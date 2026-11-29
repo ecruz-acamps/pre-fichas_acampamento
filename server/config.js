@@ -52,6 +52,8 @@ export function lerConfig(env = process.env) {
     // Contas dos participantes: a página inicial pede login; a inscrição exige conta.
     // Domínio base da publicação pela Cloudflare (NOME.dominioBase)
     dominioBase: env.DOMINIO_BASE || 'movimentocampista.com.br',
+    // Integração com o Quadrante: ligada por acampamento no painel central (Instâncias → Quadrante)
+    integracaoQuadrante: bool(env.INTEGRACAO_QUADRANTE, false),
     contaObrigatoria: bool(env.CONTA_OBRIGATORIA, true),
     // Envio de e-mails (recuperação de senha). Sem SMTP_HOST, a recuperação por e-mail fica desligada.
     smtp: env.SMTP_HOST ? {

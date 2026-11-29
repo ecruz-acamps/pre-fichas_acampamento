@@ -25,6 +25,7 @@ import rotasMarca from './rotas/marca.js'
 import rotasImportacao from './rotas/importacao.js'
 import rotasPreferencias from './rotas/preferencias.js'
 import rotasConta from './rotas/conta.js'
+import rotasIntegracao from './rotas/integracao.js'
 import { criarEmail } from './email.js'
 
 export async function construirApp({ pool, config, logger = true, chavesLicenca = CHAVES_LICENCA, versaoInstalada = lerVersaoInstalada(), email = undefined, fetchSso = undefined }) {
@@ -135,6 +136,7 @@ export async function construirApp({ pool, config, logger = true, chavesLicenca 
   await app.register(rotasLicenca)
   await app.register(rotasAtualizacao)
   await app.register(rotasConta)
+  await app.register(rotasIntegracao)
 
   // ---- Site (arquivos gerados pelo `npm run build`) ----
   if (existsSync(config.pastaSite)) {

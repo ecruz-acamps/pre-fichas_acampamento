@@ -199,6 +199,12 @@ function validarPedido(c) {
     if (Object.keys(e).length) return { erros: e }
     return { pedido: { acao, instancia: c.instancia, habilitar, ...(habilitar ? { tenant_id: tenant, client_id: cliente } : {}), ...(segredo ? { segredo } : {}) } }
   }
+  if (acao === 'quadrante') {
+    if (!RE.instancia.test(c.instancia ?? '')) return { erros: { instancia: 'Instância inválida.' } }
+    const existe = (lerJson(join(ESTADO, 'instancias.json'), { instancias: [] }).instancias ?? []).some((i) => i.pasta === c.instancia)
+    if (!existe) return { erros: { instancia: 'Instância não encontrada.' } }
+    return { pedido: { acao, instancia: c.instancia, habilitar: c.habilitar === true } }
+  }
   if (acao === 'apagar' || acao === 'trocar-link') {
     if (!RE.instancia.test(c.instancia ?? '') || ['prefichas-gerenciador', 'prefichas-proxy', 'prefichas-tunel'].includes(c.instancia)) return { erros: { instancia: 'Instância inválida.' } }
     const existe = (lerJson(join(ESTADO, 'instancias.json'), { instancias: [] }).instancias ?? []).some((i) => i.pasta === c.instancia)

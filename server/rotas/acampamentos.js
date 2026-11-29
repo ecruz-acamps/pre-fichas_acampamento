@@ -6,7 +6,7 @@ import { preferenciaPorParticipacao, revogarPorParticipacaoRemovida } from '../p
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/
 
-function validarAcampamento(c, { novo = false } = {}) {
+export function validarAcampamento(c, { novo = false } = {}) {
   const numero = Number(c?.numero)
   if (!Number.isInteger(numero) || numero < 1 || numero > 100000) return { erro: 'Número do acampamento inválido.' }
   const modalidade = MODALIDADES.find((m) => m.valor === c?.modalidade)
@@ -20,6 +20,57 @@ function validarAcampamento(c, { novo = false } = {}) {
 }
 
 export const nomeAcampamento = (a) => `${a.numero}º ${rotuloDe(MODALIDADES, a.modalidade)}`
+
+/**
+ * Registra que a pré-ficha fez o acampamento (com a cor da tribo): a ficha sai da fila ("participou").
+ * Usado pela tela (Acampamentos) e pela integração com o Quadrante (origem 'quadrante').
+ * Um registro feito à mão continua "à mão" mesmo se o Quadrante enviar a mesma pessoa.
+ * Devolve null se a ficha não existe; senão { novo, mudouTribo }.
+ */
+export async function registrarParticipacao(db, { acampamento: a, fichaId, tribo, usuarioId, marca, origem = null, sufixoNota = '' }) {
+  const { rows: [f] } = await db.query(
+    'select id, status, observacoes_internas from pre_fichas where id = $1 for update', [fichaId])
+  if (!f) return null
+  const { rows: [antes] } = await db.query(
+    'select tribo from participacoes where acampamento_id = $1 and pre_ficha_id = $2', [a.id, fichaId])
+  await db.query(
+    `insert into participacoes (acampamento_id, pre_ficha_id, tribo, registrado_por, origem) values ($1, $2, $3, $4, $5)
+     on conflict (acampamento_id, pre_ficha_id)
+     do update set tribo = excluded.tribo, registrado_em = now(), registrado_por = excluded.registrado_por`,
+    [a.id, fichaId, tribo, usuarioId, origem])
+  if (f.status !== 'participou') {
+    await db.query(`update pre_fichas set status = 'participou', recusas_seguidas = 0, atualizado_em = now(), atualizado_por = $1
+      where id = $2`, [usuarioId, fichaId])
+  }
+  const mudouTribo = !!antes && antes.tribo !== tribo
+  if (!antes || mudouTribo) {
+    const nota = `${antes ? 'Tribo alterada' : 'Fez o'} ${nomeAcampamento(a)}${tribo ? ` — tribo ${tribo}` : ''}${sufixoNota}`
+    await registrarHistorico(db, fichaId, usuarioId, f, 'participou', f.observacoes_internas, nota)
+  }
+  // Regra do cônjuge: quem tem cônjuge vinculado gera a preferência para ele
+  if (!antes && marca.preferenciaConjuge !== false) {
+    await preferenciaPorParticipacao(db, { fichaId, acampamento: a, usuarioId, edicoes: marca.edicoesPreferenciaConjuge })
+  }
+  return { novo: !antes, mudouTribo }
+}
+
+/** Desfaz o registro (ex.: marcado por engano). Sem outro acampamento, a ficha volta como "Confirmado". */
+export async function removerParticipacao(db, { acampamento: a, fichaId, usuarioId, sufixoNota = '' }) {
+  const r = await db.query('delete from participacoes where acampamento_id = $1 and pre_ficha_id = $2', [a.id, fichaId])
+  if (!r.rowCount) return false
+  const { rows: [f] } = await db.query(
+    'select status, observacoes_internas from pre_fichas where id = $1 for update', [fichaId])
+  const { rows: [{ n }] } = await db.query('select count(*)::int n from participacoes where pre_ficha_id = $1', [fichaId])
+  const novoStatus = n === 0 && f.status === 'participou' ? 'confirmado' : f.status
+  if (novoStatus !== f.status) {
+    await db.query('update pre_fichas set status = $1, atualizado_em = now(), atualizado_por = $2 where id = $3',
+      [novoStatus, usuarioId, fichaId])
+  }
+  await registrarHistorico(db, fichaId, usuarioId, f, novoStatus, f.observacoes_internas,
+    `Registro no ${nomeAcampamento(a)} removido${sufixoNota}`)
+  await revogarPorParticipacaoRemovida(db, { fichaId, acampamento: a, usuarioId })
+  return true
+}
 
 export default async function rotasAcampamentos(app) {
   const { pool } = app
@@ -105,29 +156,9 @@ export default async function rotasAcampamentos(app) {
 
     const resultado = await transacao(pool, async (db) => {
       const { rows: [a] } = await db.query('select * from acampamentos where id = $1', [id])
-      const { rows: [f] } = await db.query(
-        'select id, status, observacoes_internas from pre_fichas where id = $1 for update', [fichaId])
-      if (!a || !f) return null
-      const { rows: [antes] } = await db.query(
-        'select tribo from participacoes where acampamento_id = $1 and pre_ficha_id = $2', [id, fichaId])
-      await db.query(
-        `insert into participacoes (acampamento_id, pre_ficha_id, tribo, registrado_por) values ($1, $2, $3, $4)
-         on conflict (acampamento_id, pre_ficha_id)
-         do update set tribo = excluded.tribo, registrado_em = now(), registrado_por = excluded.registrado_por`,
-        [id, fichaId, tribo, req.usuario.id])
-      if (f.status !== 'participou') {
-        await db.query(`update pre_fichas set status = 'participou', recusas_seguidas = 0, atualizado_em = now(), atualizado_por = $1
-          where id = $2`, [req.usuario.id, fichaId])
-      }
-      if (!antes || antes.tribo !== tribo) {
-        const nota = `${antes ? 'Tribo alterada' : 'Fez o'} ${nomeAcampamento(a)}${tribo ? ` — tribo ${tribo}` : ''}`
-        await registrarHistorico(db, fichaId, req.usuario.id, f, 'participou', f.observacoes_internas, nota)
-      }
-      // Regra do cônjuge: quem tem cônjuge vinculado gera a preferência para ele
-      if (!antes && marca.preferenciaConjuge !== false) {
-        await preferenciaPorParticipacao(db, { fichaId, acampamento: a, usuarioId: req.usuario.id, edicoes: marca.edicoesPreferenciaConjuge })
-      }
-      return { ok: true }
+      if (!a) return null
+      const r = await registrarParticipacao(db, { acampamento: a, fichaId, tribo, usuarioId: req.usuario.id, marca })
+      return r && { ok: true }
     })
     if (!resultado) return reply.code(404).send({ mensagem: 'Acampamento ou pré-ficha não encontrado.' })
     return resultado
@@ -139,20 +170,8 @@ export default async function rotasAcampamentos(app) {
     const fichaId = Number(req.params.fichaId)
     const resultado = await transacao(pool, async (db) => {
       const { rows: [a] } = await db.query('select * from acampamentos where id = $1', [id])
-      const r = await db.query('delete from participacoes where acampamento_id = $1 and pre_ficha_id = $2', [id, fichaId])
-      if (!a || !r.rowCount) return null
-      const { rows: [f] } = await db.query(
-        'select status, observacoes_internas from pre_fichas where id = $1 for update', [fichaId])
-      const { rows: [{ n }] } = await db.query('select count(*)::int n from participacoes where pre_ficha_id = $1', [fichaId])
-      const novoStatus = n === 0 && f.status === 'participou' ? 'confirmado' : f.status
-      if (novoStatus !== f.status) {
-        await db.query('update pre_fichas set status = $1, atualizado_em = now(), atualizado_por = $2 where id = $3',
-          [novoStatus, req.usuario.id, fichaId])
-      }
-      await registrarHistorico(db, fichaId, req.usuario.id, f, novoStatus, f.observacoes_internas,
-        `Registro no ${nomeAcampamento(a)} removido`)
-      await revogarPorParticipacaoRemovida(db, { fichaId, acampamento: a, usuarioId: req.usuario.id })
-      return { ok: true }
+      if (!a) return null
+      return (await removerParticipacao(db, { acampamento: a, fichaId, usuarioId: req.usuario.id })) ? { ok: true } : null
     })
     if (!resultado) return reply.code(404).send({ mensagem: 'Registro não encontrado.' })
     return resultado
