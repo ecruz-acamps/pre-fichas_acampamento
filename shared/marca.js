@@ -48,6 +48,9 @@ export const MARCA_PADRAO = {
   // WhatsApp do acampamento (quando ligado pelo painel central e conectado): mensagem quando a situação muda
   whatsappStatus: false,
   whatsappLimiteDia: 150,          // máximo de mensagens por dia (protege o número contra bloqueio)
+  // Aviso da posição na fila só ao chegar a um destes marcos (ex.: "agora você é o 20º"), nunca a cada posição
+  whatsappPosicao: false,
+  whatsappMarcos: [50, 20, 10, 5],
   // Cabeçalho da ficha impressa (vazio = usa o nome do acampamento)
   impressaoTitulo: 'Ficha de pré-inscrição',
   impressaoSubtitulo: '',
@@ -106,6 +109,12 @@ export function validarMarca(entrada) {
   if (bruto.mostrarPosicaoFila !== undefined) m.mostrarPosicaoFila = bruto.mostrarPosicaoFila === true
   if (bruto.avisosStatus !== undefined) m.avisosStatus = bruto.avisosStatus === true
   if (bruto.whatsappStatus !== undefined) m.whatsappStatus = bruto.whatsappStatus === true
+  if (bruto.whatsappPosicao !== undefined) m.whatsappPosicao = bruto.whatsappPosicao === true
+  if (bruto.whatsappMarcos !== undefined) {
+    const lista = Array.isArray(bruto.whatsappMarcos) ? bruto.whatsappMarcos.map(Number) : []
+    if (!lista.length || lista.length > 10 || !lista.every((n) => Number.isInteger(n) && n >= 1 && n <= 999)) e.whatsappMarcos = 'Marcos: de 1 a 10 números entre 1 e 999 (ex.: 50, 20, 10, 5).'
+    else m.whatsappMarcos = [...new Set(lista)].sort((a, b) => b - a)
+  }
   if (bruto.whatsappLimiteDia !== undefined) {
     const n = Number(bruto.whatsappLimiteDia)
     if (!Number.isInteger(n) || n < 1 || n > 1000) e.whatsappLimiteDia = 'Limite por dia: de 1 a 1000.'

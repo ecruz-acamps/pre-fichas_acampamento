@@ -524,6 +524,8 @@ Cada acampamento manda mensagens pelo **próprio número** (os campistas do Padr
 - Quando a situação muda para **em contato** ou **confirmado**: "Olá, Maria! Há uma novidade na sua pré-ficha do Acampamento…: sua situação agora é *Em contato*." A mesma mensagem não se repete para a mesma ficha em 24 horas.
 - **Aniversários** (configurados no painel central, em Mensagens): saem pelo WhatsApp do acampamento quando ele está conectado; senão, por SMS.
 
+**Posição na fila por marcos:** marque **"Avisar a posição na fila"** e escolha os **marcos** (padrão: 50, 20, 10, 5). A pessoa recebe "Sua posição na fila agora é *20º*" só quando chega a um marco, nunca a cada posição. Ao ligar, ninguém recebe de imediato: o aviso vem quando cada um chegar ao próximo marco. Quem vai para o fim da fila volta a receber quando subir até um marco de novo.
+
 **Cuidados para o número não ser bloqueado:**
 - Use um **número só do acampamento** (um chip próprio), não o celular pessoal de alguém.
 - As mensagens saem **devagar** (uma a cada 8 a 20 segundos) e com **limite por dia**. Não aumente muito o limite.
