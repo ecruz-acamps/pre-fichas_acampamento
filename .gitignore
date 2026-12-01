@@ -7,3 +7,6 @@ dist
 backups
 versao.json
 atualizacao
+
+# rede do WhatsApp (escrito pelo painel central só nos acampamentos com WhatsApp ligado)
+docker-compose.override.yml

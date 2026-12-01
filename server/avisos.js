@@ -5,6 +5,7 @@
 //   aparelho, e aceitar qualquer um deixaria alguém fazer o servidor chamar endereços internos.
 import webpush from 'web-push'
 import { carregarMarca } from './marca.js'
+import { enfileirarStatus } from './whatsapp.js'
 
 const HOSTS_PUSH = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.apple\.com$/,
   /^updates\.push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /(^|\.)push\.services\.mozilla\.com$/]
@@ -80,7 +81,9 @@ export function escutarMudancas(pool, { config, log, enviar } = {}) {
       cliente = await pool.connect()
       cliente.on('notification', (n) => {
         const id = Number(n.payload)
-        if (Number.isSafeInteger(id)) avisarFicha(pool, id, { config, log, enviar }).catch((e) => log?.error?.({ err: e }, 'Falha ao enviar aviso no celular'))
+        if (!Number.isSafeInteger(id)) return
+        avisarFicha(pool, id, { config, log, enviar }).catch((e) => log?.error?.({ err: e }, 'Falha ao enviar aviso no celular'))
+        enfileirarStatus(pool, id, { config }).catch((e) => log?.error?.({ err: e }, 'Falha ao pôr mensagem do WhatsApp na fila'))
       })
       cliente.on('error', () => { try { cliente?.release(true) } catch { /* já liberado */ } cliente = null; setTimeout(conectar, 5000).unref() })
       await cliente.query('listen ficha_status')

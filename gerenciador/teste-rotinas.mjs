@@ -246,3 +246,37 @@ test('agendamento: no horário, o "coletar" enfileira o backup e as mensagens um
   assert.equal(conf.backup.ligado, true); assert.equal(conf.backup.conectado, true); assert.equal(conf.sms.token_configurado, true)
   assert.equal(JSON.stringify(conf).includes('chave-textbee') || JSON.stringify(conf).includes('r-'), false, 'nenhum segredo no estado publicado')
 })
+
+test('aniversários pelo WhatsApp do PRÓPRIO acampamento quando conectado; sem WhatsApp, vai por SMS; desconectou no meio, cai para SMS', () => {
+  const WALOG = join(T, 'whatsapp-enviados.log')
+  // WhatsApp falso: só o Acampamento B está conectado; "enviar" registra instância, número e texto (pela entrada)
+  writeFileSync(join(D.comp, 'whatsapp-compartilhado.sh'), `#!/usr/bin/env bash
+case "$1" in
+  estado) [ "$2" = prefichas-b ] && echo open || echo desligado ;;
+  enviar) t="$(cat)"; [ -e ${T}/wa-cai ] && exit 3; printf '%s|%s|%s\\n' "$2" "$3" "$t" >> ${WALOG} ;;
+esac
+`); chmodSync(join(D.comp, 'whatsapp-compartilhado.sh'), 0o755)
+  assert.equal(pedir({ acao: 'sms-config', ligado: false, hora: '09:00', limite_dia: 200, modelo_aniversario: '', modelo_acampamento: '' }).tarefa.situacao, 'concluida')
+  writeFileSync(join(D.opt, 'prefichas-a/aniversarios.tsv'), 'aniversario\tLucia Aaa\t(48) 93333-1001\t30\t\n')
+  writeFileSync(join(D.opt, 'prefichas-b/aniversarios.tsv'), 'aniversario\tBruno Bbb\t(48) 93333-2001\t25\t\n')
+  const smsAntes = fake().sms.length
+  const r = pedir({ acao: 'sms-enviar' }, { PREFICHAS_WA_INTERVALO: '0' })
+  assert.equal(r.tarefa.situacao, 'concluida', r.log)
+  const wa = readFileSync(WALOG, 'utf8').trim().split('\n')
+  assert.ok(wa.every((l) => l.startsWith('prefichas-b|')), 'só o Acampamento B (conectado) usa WhatsApp, e só o dele')
+  const [inst, numero, texto] = wa.find((l) => l.includes('|5548933332001|')).split('|')
+  assert.deepEqual([inst, numero], ['prefichas-b', '5548933332001'], 'Bruno recebe pelo WhatsApp do Acampamento B')
+  assert.match(texto, /^Olá, Bruno! Hoje é o seu aniversário/); assert.match(texto, /Acampamento B/)
+  assert.match(texto, /avise a coordenação do acampamento\.$/); assert.doesNotMatch(texto, /SAIR/, 'no WhatsApp a resposta SAIR não é lida')
+  const sms = fake().sms.slice(smsAntes)
+  assert.deepEqual(sms.map((x) => x.recipients[0]), ['+5548933331001'], 'Lúcia (Acampamento A, sem WhatsApp) vai por SMS')
+  assert.match(r.log, /\d+ pelo WhatsApp dos acampamentos, 1 por SMS/)
+  assert.match(readFileSync(join(D.dados, 'estado/sms', `${hoje}.jsonl`), 'utf8'), /"canal":"whatsapp"/)
+  // o número do acampamento desconecta no meio: a mensagem vai por SMS
+  writeFileSync(join(T, 'wa-cai'), '')
+  writeFileSync(join(D.opt, 'prefichas-b/aniversarios.tsv'), 'aniversario\tCarla Ccc\t(48) 93333-2002\t22\t\n')
+  writeFileSync(join(D.opt, 'prefichas-a/aniversarios.tsv'), '')
+  const r2 = pedir({ acao: 'sms-enviar' }, { PREFICHAS_WA_INTERVALO: '0' })
+  assert.equal(r2.tarefa.situacao, 'concluida', r2.log)
+  assert.equal(fake().sms.at(-1).recipients[0], '+5548933332002'); assert.match(fake().sms.at(-1).message, /responda SAIR\.$/)
+})
