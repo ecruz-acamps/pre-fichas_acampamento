@@ -18,6 +18,7 @@ import { gerarHash } from '../senha.js'
 import { modalidadesCompativeis } from '../../shared/util.js'
 import { limparJpeg } from '../foto.js'
 import { escutarMudancas } from '../avisos.js'
+import { enfileirarStatus, iniciarFilaWhatsapp, foneWhatsapp, clienteWhatsapp } from '../whatsapp.js'
 import { aplicar, casarTribo, decodificar, desfazer, lerCsv, lerEdicao, lerPlanilha, mapearLinha, planejar, relatorios } from '../importacao.js'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { generateKeyPairSync, createSign, randomUUID } from 'node:crypto'
@@ -2968,4 +2969,113 @@ describe('API', { skip: pular }, () => {
       assert.equal((await req('admin', 'GET', '/api/admin/integracao')).json().chaves.length, 0)
     })
   })
+
+  // ------------------------------------------------------------------ WhatsApp do acampamento (Evolution API falsa)
+  describe('WhatsApp do acampamento', () => {
+    // Evolution falsa com a MESMA regra de chave da real: chave-mestra, ou a chave da instância só para a própria instância
+    const MESTRA = 'chave-mestra-da-vm'
+    const evo = { inst: { 'prefichas-padre-pio': { token: 'tok-padre-pio-1234567890', state: 'close', owner: '5548999990000@s.whatsapp.net' }, 'prefichas-santa-albertina': { token: 'tok-albertina-0987654321', state: 'open' } }, enviadas: [], pedidos: [], qrRuim: false }
+    const resp = (status, corpo) => ({ ok: status < 300, status, text: async () => JSON.stringify(corpo) })
+    const fetchEvo = async (url, op = {}) => {
+      const u = new URL(url); const partes = u.pathname.split('/').filter(Boolean); const chave = op.headers?.apikey
+      evo.pedidos.push({ metodo: op.method, caminho: u.pathname, chave })
+      const nome = decodeURIComponent(partes[2] ?? u.searchParams.get('instanceName') ?? '')
+      const i = evo.inst[nome]
+      if (!i) return resp(404, { error: 'not found' })
+      if (chave !== MESTRA && chave !== i.token) return resp(401, { error: 'Unauthorized' })
+      if (u.pathname.startsWith('/instance/connectionState/')) return resp(200, { instance: { instanceName: nome, state: i.state } })
+      if (u.pathname.startsWith('/instance/fetchInstances')) return resp(200, [{ name: nome, ownerJid: i.owner, profileName: 'Acampamento Padre Pio' }])
+      if (u.pathname.startsWith('/instance/connect/')) { i.state = 'connecting'; return resp(200, { pairingCode: null, code: '2@abc', base64: evo.qrRuim ? 'javascript:alert(1)' : 'data:image/png;base64,iVBORw0KGgo=', count: 1 }) }
+      if (u.pathname.startsWith('/instance/logout/')) { i.state = 'close'; return resp(200, { status: 'SUCCESS' }) }
+      if (u.pathname.startsWith('/message/sendText/')) { if (i.state !== 'open') return resp(400, { error: 'not connected' }); evo.enviadas.push({ inst: nome, ...JSON.parse(op.body) }); return resp(201, { key: { id: 'x' } }) }
+      return resp(404, {})
+    }
+    const CFG = { url: 'http://prefichas-whatsapp:8080', instancia: 'prefichas-padre-pio', token: 'tok-padre-pio-1234567890' }
+    let wapp, semWapp, parar
+    const pedirW = (a, method, url, payload) => a.inject({ method, url, payload, headers: como('admin') })
+    const ligarOpcao = async (extra) => { const m = (await app.inject({ method: 'GET', url: '/api/marca' })).json(); assert.equal((await req('admin', 'PUT', '/api/admin/marca', { ...m, ...extra })).statusCode, 200) }
+
+    before(async () => {
+      for (const quem of ['admin', 'equipe']) sessoes[quem] = (await login(`${quem}@x.com`)).cookie
+      wapp = await construirApp({ pool, logger: false, chavesLicenca: chavesTeste, config: { ...app.config, whatsapp: CFG }, fetchWhatsapp: fetchEvo })
+      semWapp = await construirApp({ pool, logger: false, chavesLicenca: chavesTeste, config: { ...app.config, whatsapp: null } })
+    })
+    after(async () => { await parar?.(); await wapp?.close(); await semWapp?.close() })
+
+    test('telefone brasileiro vira 55+DDD+número; o resto é recusado', () => {
+      assert.equal(foneWhatsapp('(48) 99999-0000'), '5548999990000')
+      assert.equal(foneWhatsapp('+55 48 3222-1111'), '554832221111')
+      assert.equal(foneWhatsapp('048999990000'), '5548999990000')
+      for (const t of ['', '123', '+1 415 555 0100 00', null]) assert.equal(foneWhatsapp(t), null, String(t))
+    })
+
+    test('sem WhatsApp ligado pelo painel central: a seção não aparece e nada funciona; só administrador', async () => {
+      assert.deepEqual((await pedirW(semWapp, 'GET', '/api/admin/whatsapp')).json(), { disponivel: false })
+      assert.equal((await pedirW(semWapp, 'POST', '/api/admin/whatsapp/conectar')).statusCode, 409)
+      assert.equal((await wapp.inject({ method: 'GET', url: '/api/admin/whatsapp', headers: como('equipe') })).statusCode, 403)
+    })
+
+    test('conectar: mostra o QR code (só imagem) e depois o número; sempre com a chave DESTE acampamento e só a instância dele', async () => {
+      evo.pedidos = []
+      assert.equal((await pedirW(wapp, 'GET', '/api/admin/whatsapp')).json().estado, 'close')
+      const c = (await pedirW(wapp, 'POST', '/api/admin/whatsapp/conectar')).json()
+      assert.match(c.qr, /^data:image\/png;base64,/)
+      evo.qrRuim = true
+      assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/conectar')).statusCode, 502, 'resposta que não é imagem é recusada')
+      evo.qrRuim = false
+      evo.inst['prefichas-padre-pio'].state = 'open'
+      const g = (await pedirW(wapp, 'GET', '/api/admin/whatsapp')).json()
+      assert.equal(g.estado, 'open'); assert.equal(g.numero, '5548999990000')
+      assert.ok(evo.pedidos.length > 0 && evo.pedidos.every((p) => p.chave === CFG.token && !p.caminho.includes('albertina')), 'nunca usa outra chave nem outra instância')
+      assert.equal(evo.pedidos.some((p) => p.chave === MESTRA), false, 'o acampamento não tem a chave-mestra')
+      // a chave do Padre Pio não abre a instância da Santa Albertina
+      const outro = clienteWhatsapp({ ...CFG, instancia: 'prefichas-santa-albertina' }, { fetch: fetchEvo })
+      await assert.rejects(outro.enviar('5548999990000', 'oi'), (e) => e.status === 401)
+    })
+
+    test('mudança para "em contato" vai para a fila com o nome e o acampamento; a fila envia devagar pelo número do acampamento', async () => {
+      await ligarOpcao({ whatsappStatus: true, whatsappLimiteDia: 150 })
+      await pool.query('delete from whatsapp_fila')
+      const r = await enviar({ nome_completo: 'Joana Wpp Silva', telefone: '(48) 98888-7777', email: 'joana.wpp@x.com' })
+      assert.equal(r.statusCode, 201, r.body)
+      const id = await idPorNome('Joana Wpp Silva')
+      await pool.query(`update pre_fichas set participante_id = null where id = $1`, [id])
+      await req('equipe', 'PATCH', `/api/admin/pre-fichas/${id}`, { status: 'em_contato' })
+      assert.equal(await enfileirarStatus(pool, id, { config: wapp.config }), true)
+      assert.equal(await enfileirarStatus(pool, id, { config: wapp.config }), false, 'não repete a mesma mensagem em 24 h')
+      await req('equipe', 'PATCH', `/api/admin/pre-fichas/${id}`, { status: 'desistiu' })
+      assert.equal(await enfileirarStatus(pool, id, { config: wapp.config }), false, 'desistência não gera mensagem')
+      evo.enviadas = []
+      parar = iniciarFilaWhatsapp(pool, { config: wapp.config, cliente: clienteWhatsapp(CFG, { fetch: fetchEvo }), intervalo: [0, 0], passo: 30 })
+      const fim = Date.now() + 3000; while (!evo.enviadas.length && Date.now() < fim) await new Promise((x) => setTimeout(x, 30))
+      assert.equal(evo.enviadas.length, 1)
+      assert.deepEqual([evo.enviadas[0].inst, evo.enviadas[0].number], ['prefichas-padre-pio', '5548988887777'])
+      assert.match(evo.enviadas[0].text, /^Olá, Joana! Há uma novidade na sua pré-ficha do .+: sua situação agora é \*Em contato\*\./)
+      assert.doesNotMatch(evo.enviadas[0].text, /Silva|joana\.wpp/, 'só o primeiro nome')
+      await parar(); parar = null
+    })
+
+    test('desconectado: as mensagens esperam na fila; limite por dia é respeitado; teste pelo painel entra na fila', async () => {
+      await pool.query('delete from whatsapp_fila')
+      evo.inst['prefichas-padre-pio'].state = 'close'; evo.enviadas = []
+      assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/teste', { telefone: 'abc' })).statusCode, 400)
+      assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/teste', { telefone: '(48) 97777-1111' })).statusCode, 200)
+      parar = iniciarFilaWhatsapp(pool, { config: wapp.config, cliente: clienteWhatsapp(CFG, { fetch: fetchEvo }), intervalo: [0, 0], passo: 30 })
+      await new Promise((x) => setTimeout(x, 300))
+      assert.equal(evo.enviadas.length, 0, 'desconectado não envia')
+      await parar(); parar = null
+      evo.inst['prefichas-padre-pio'].state = 'open'
+      await ligarOpcao({ whatsappLimiteDia: 2 })
+      for (const n of ['1111', '2222']) await pool.query(`insert into whatsapp_fila (telefone, texto, motivo) values ($1, 'oi', 'teste')`, [`55489777${n}0`.slice(0, 13)])
+      parar = iniciarFilaWhatsapp(pool, { config: wapp.config, cliente: clienteWhatsapp(CFG, { fetch: fetchEvo }), intervalo: [0, 0], passo: 30 })
+      await new Promise((x) => setTimeout(x, 800))
+      assert.equal(evo.enviadas.length, 2, 'para no limite do dia')
+      assert.equal(Number((await pool.query('select count(*) from whatsapp_fila where enviado_em is null')).rows[0].count), 1, 'o terceiro fica para amanhã')
+      await parar(); parar = null
+      assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/desconectar')).statusCode, 200)
+      assert.equal(evo.inst['prefichas-padre-pio'].state, 'close')
+      await ligarOpcao({ whatsappStatus: false, whatsappLimiteDia: 150 })
+    })
+  })
+
 })

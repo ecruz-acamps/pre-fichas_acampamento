@@ -507,3 +507,25 @@ Aba **Mensagens** do painel central, pelo **textbee.dev** (um celular Android co
 - **iPhone:** só funciona com o app instalado na tela inicial (Compartilhar → "Adicionar à Tela de Início") e iOS 16.4 ou mais novo; a área explica isso quando falta. **Android:** funciona no Chrome, instalado ou não.
 - **Privacidade:** o aviso aparece na tela bloqueada, por isso diz só "Há uma novidade na sua pré-ficha. Toque para ver.". Nome, CPF e situação só aparecem depois do login.
 - Desligar a opção em Configurações para todos os envios na hora (as inscrições dos aparelhos ficam guardadas para quando ligar de novo).
+
+## WhatsApp do acampamento
+
+Cada acampamento manda mensagens pelo **próprio número** (os campistas do Padre Pio recebem do Padre Pio, e assim por diante).
+
+**1. Administrador da VM (painel central):** em **Instâncias**, coluna **WhatsApp**, clique em **ligar** no acampamento. Na primeira vez o serviço de WhatsApp da VM é instalado (alguns minutos). O sistema do acampamento reinicia por alguns segundos.
+
+**2. Administrador do acampamento:** em **Configurações → WhatsApp do acampamento**:
+- **Conectar o WhatsApp**: aparece um QR code. No celular do acampamento, abra o WhatsApp → **Aparelhos conectados** → **Conectar um aparelho** e aponte para o código. A tela mostra "conectado" e o número.
+- **Enviar teste**: manda uma mensagem para o número que você digitar.
+- Marque **"Mandar mensagem no WhatsApp quando a situação da pré-ficha mudar"** e ajuste o **máximo por dia**. Salve as configurações.
+- **Desconectar**: as mensagens param até conectar de novo.
+
+**O que é enviado:**
+- Quando a situação muda para **em contato** ou **confirmado**: "Olá, Maria! Há uma novidade na sua pré-ficha do Acampamento…: sua situação agora é *Em contato*." A mesma mensagem não se repete para a mesma ficha em 24 horas.
+- **Aniversários** (configurados no painel central, em Mensagens): saem pelo WhatsApp do acampamento quando ele está conectado; senão, por SMS.
+
+**Cuidados para o número não ser bloqueado:**
+- Use um **número só do acampamento** (um chip próprio), não o celular pessoal de alguém.
+- As mensagens saem **devagar** (uma a cada 8 a 20 segundos) e com **limite por dia**. Não aumente muito o limite.
+- Esta integração usa o WhatsApp Web (não é a API oficial do WhatsApp). Se muitas pessoas denunciarem as mensagens, o WhatsApp pode bloquear o número.
+- Quem pedir para não receber as mensagens de **aniversário**: o administrador da VM põe o celular na **lista de não receber** (painel central → Mensagens); vale para WhatsApp e SMS. As mensagens de **mudança de situação** são sobre a própria inscrição da pessoa; para pará-las no acampamento todo, desmarque a opção em Configurações.

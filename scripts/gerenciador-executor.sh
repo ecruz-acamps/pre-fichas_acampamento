@@ -276,6 +276,13 @@ acao_quadrante() { # arquivo do pedido
   (cd "$OPT/$i" && timeout 300 docker compose up -d >/dev/null 2>&1) || { echo "✗ Gravado, mas falhou ao reiniciar $i."; return 1; }
   if [ "$hab" = true ]; then echo "✓ Integração com o Quadrante ligada em $i."; else echo "✓ Integração com o Quadrante desligada em $i."; fi
 }
+# Liga/desliga o WhatsApp de UM acampamento (Evolution API na VM, uma instância por acampamento). Pedido: {instancia, habilitar}
+acao_whatsapp() {
+  local p="$1" i hab
+  i="$(jq -r '.instancia // empty' "$p")"; hab="$(jq -r '.habilitar // false' "$p")"
+  casa "$i" "$RE_INST" && ! reservada "$i" && [ -f "$OPT/$i/.env" ] && [ ! -L "$OPT/$i/.env" ] || { echo "✗ Instância inválida."; return 1; }
+  if [ "$hab" = true ]; then "$SCRIPTS_COMP/whatsapp-compartilhado.sh" ligar "$i"; else "$SCRIPTS_COMP/whatsapp-compartilhado.sh" desligar "$i"; fi
+}
 # ---------------------------------------------------------------- Apagar instância e trocar o link de acesso
 # Grava/atualiza uma variável no .env da instância (arquivo novo + mv, sem perder as permissões)
 env_definir() { # instancia CHAVE valor
@@ -329,6 +336,8 @@ acao_apagar() { # arquivo do pedido
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
   echo "→ Parando e removendo containers e dados…"
+  # WhatsApp: desconecta o número e apaga a instância dele na VM (a chave dele deixa de valer)
+  [ -z "$(valor_env "$i" WHATSAPP_TOKEN)" ] || "$SCRIPTS_COMP/whatsapp-compartilhado.sh" esquecer "$i" 2>&1 || echo "⚠ Não consegui apagar a instância de WhatsApp de $i: apague em docker exec… ou ligue/desligue de novo."
   (cd "$dir" && timeout 300 docker compose down -v --remove-orphans >/dev/null 2>&1) || { echo "✗ Falhou ao parar os containers: a pasta foi mantida para você conferir."; return 1; }
   case ",$(valor_env "$i" COMPOSE_PROFILES)," in *,tunel,*) echo "⚠ Esta instância tinha túnel próprio da Cloudflare (versão antiga): apague esse túnel no painel da Cloudflare." ;; esac
   mkdir -p "$LIXEIRA" && chmod 700 "$LIXEIRA"
@@ -502,6 +511,7 @@ processar() { # arquivo do pedido
     email-aplicar) acao_email_aplicar >> "$log" 2>&1 && ok=1 ;;
     microsoft) acao_microsoft "$tmp" >> "$log" 2>&1 && ok=1 ;;
     quadrante) acao_quadrante "$tmp" >> "$log" 2>&1 && ok=1 ;;
+    whatsapp) acao_whatsapp "$tmp" >> "$log" 2>&1 && ok=1 ;;
     apagar) acao_apagar "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-config) acao_backup_config "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-conectar) acao_backup_conectar >> "$log" 2>&1 && ok=1 ;;
@@ -547,13 +557,14 @@ coletar() {
     versao="$(git -C "/opt/$i" rev-parse --short HEAD 2>/dev/null || true)"
     saude=fora; curl -fsS -m 3 "http://127.0.0.1:${porta}/api/saude" >/dev/null 2>&1 && saude=ok
     mem="$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' 2>/dev/null | awk -v p="$proj" 'index($1,p"-")==1{split($2,a,"MiB"); s+=a[1]} END{if(s) printf "%.0f MB", s}')"
-    local msh=false mst msc msseg=false qd=false
+    local msh=false mst msc msseg=false qd=false wa=false wae=desligado
+    if [ -n "$(valor_env "$i" WHATSAPP_TOKEN)" ]; then wa=true; wae="$(timeout 10 "$SCRIPTS_COMP/whatsapp-compartilhado.sh" estado "$i" 2>/dev/null | head -1 | tr -cd 'a-z')"; fi
     case "$(valor_env "$i" MICROSOFT_HABILITADO)" in true|1|sim) msh=true ;; esac
     case "$(valor_env "$i" INTEGRACAO_QUADRANTE)" in true|1|sim) qd=true ;; esac
     mst="$(valor_env "$i" MICROSOFT_TENANT_ID)"; msc="$(valor_env "$i" MICROSOFT_CLIENT_ID)"; [ -n "$(valor_env "$i" MICROSOFT_CLIENT_SECRET)" ] && msseg=true
-    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s}}' \
+    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s},"whatsapp":{"habilitado":%s,"estado":%s}}' \
       "$(json_str "$i")" "$(json_str "$nome")" "$(json_str "$url")" "$(json_str "$pub")" "${porta//[^0-9]/}" "$(json_str "$versao")" "$saude" "$(json_str "$mem")" \
-      "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg" "$qd")")
+      "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg" "$qd" "$wa" "$(json_str "${wae:-indisponivel}")")")
   done
   local lista; lista="$(IFS=,; echo "${itens[*]:-}")"
   printf '{"coletado_em":"%s","instancias":[%s]}\n' "$(date -Iseconds)" "$lista" > "$ESTADO/instancias.json.tmp" && mv -f "$ESTADO/instancias.json.tmp" "$ESTADO/instancias.json"

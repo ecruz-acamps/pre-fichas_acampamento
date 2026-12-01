@@ -236,6 +236,17 @@ test('integração com o Quadrante por acampamento: só instância que existe; o
   assert.equal((await fetch(`${url}/api/tarefas`, { method: 'POST', headers: H, body: JSON.stringify({ acao: 'quadrante', instancia: 'prefichas-sao-pedro', habilitar: true }) })).status, 401, 'sem login não liga nada')
 })
 
+test('WhatsApp por acampamento: só instância que existe (nunca as do sistema); o pedido leva só ligar/desligar', async () => {
+  const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
+  for (const instancia of ['prefichas-nao-existe', '../../etc', 'prefichas-sao-pedro; id', 'prefichas-gerenciador', 'prefichas-tunel'])
+    assert.equal((await post({ acao: 'whatsapp', instancia, habilitar: true })).status, 400, instancia)
+  const antes = new Set(readdirSync(join(base_, 'pedidos')))
+  assert.equal((await post({ acao: 'whatsapp', instancia: 'prefichas-sao-pedro', habilitar: true, token: 'roubado', extra: '$(id)' })).status, 201)
+  const pedido = JSON.parse(readFileSync(join(base_, 'pedidos', readdirSync(join(base_, 'pedidos')).find((f) => !antes.has(f))), 'utf8'))
+  assert.deepEqual([pedido.acao, pedido.instancia, pedido.habilitar, pedido.token, pedido.extra], ['whatsapp', 'prefichas-sao-pedro', true, undefined, undefined])
+  assert.equal((await fetch(`${url}/api/tarefas`, { method: 'POST', headers: H, body: JSON.stringify({ acao: 'whatsapp', instancia: 'prefichas-sao-pedro', habilitar: true }) })).status, 401)
+})
+
 test('apagar instância e trocar link: validam o pedido (nome digitado, instância que existe, endereço) e protegem o gerenciador e o proxy', async () => {
   const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
   const I = 'prefichas-sao-pedro'

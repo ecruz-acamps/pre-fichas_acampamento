@@ -1,13 +1,14 @@
 import SsoMicrosoft from './SsoMicrosoft.jsx'
 import ImportarFichas from './ImportarFichas.jsx'
 import IntegracaoQuadrante from './IntegracaoQuadrante.jsx'
+import WhatsappAcampamento from './WhatsappAcampamento.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { carregarMarca, TextoMarca } from '../lib/marca.jsx'
 import { ajustarCor, corTextoSobre } from '../../shared/marca.js'
 
 const CAMPOS_EXPORTADOS = ['nome', 'nomeCurto', 'corPrimaria', 'whatsapp', 'email', 'instagram', 'site',
-  'tituloFormulario', 'textoFormulario', 'mensagemSucesso', 'termos', 'tribos', 'recusasParaFimDaFila', 'edicoesPreferenciaConjuge', 'preferenciaConjuge', 'casaisExigeSenior', 'cadastroEquipe', 'coordenadorVeTudo', 'mostrarPosicaoFila', 'avisosStatus', 'impressaoTitulo', 'impressaoSubtitulo', 'impressaoTextoDireita']
+  'tituloFormulario', 'textoFormulario', 'mensagemSucesso', 'termos', 'tribos', 'recusasParaFimDaFila', 'edicoesPreferenciaConjuge', 'preferenciaConjuge', 'casaisExigeSenior', 'cadastroEquipe', 'coordenadorVeTudo', 'mostrarPosicaoFila', 'avisosStatus', 'whatsappStatus', 'whatsappLimiteDia', 'impressaoTitulo', 'impressaoSubtitulo', 'impressaoTextoDireita']
 
 /** Publicação na internet pela Cloudflare: o administrador liga ou desliga. */
 function Publicacao({ nomeCurto }) {
@@ -479,6 +480,8 @@ export default function Configuracoes({ marca, onSalvar }) {
             </label>
             <ContasAntigas />
           </section>
+
+          <WhatsappAcampamento m={m} setM={setM} erros={erros} />
 
           <SsoMicrosoft />
 

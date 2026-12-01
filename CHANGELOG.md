@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 2.35.0 — WhatsApp de cada acampamento (autohospedado)
+
+- **Um número de WhatsApp por acampamento:** os campistas do Padre Pio recebem do número do Padre Pio, os da Santa Albertina do número da Santa Albertina. Base: **Evolution API v2.3.8** (código aberto) rodando **na própria VM**, uma instância por acampamento.
+- **Painel central → Instâncias → coluna WhatsApp → ligar/desligar.** Na primeira vez, o serviço é instalado (com banco próprio, só na rede interna e em 127.0.0.1). Ligar cria a instância do acampamento com uma **chave só dele** (que não abre a de nenhum outro acampamento); a chave-mestra fica só em `/etc/prefichas/whatsapp.env` (root). Apagar o acampamento também apaga a instância.
+- **Configurações → WhatsApp do acampamento** (administrador do acampamento): conectar o número pelo **QR code**, ver a situação e o número, desconectar e mandar uma mensagem de teste.
+- **Mensagem quando a situação muda** para *em contato* ou *confirmado* (opção, desligada por padrão): "Olá, Maria! Há uma novidade na sua pré-ficha do …: sua situação agora é *Em contato*." Sai por uma **fila lenta**: uma por vez, intervalo aleatório de 8 a 20 s e **limite por dia** (padrão 150), para reduzir o risco de bloqueio do número.
+- **Aniversários** (de vida e de acampamento): saem pelo WhatsApp do próprio acampamento quando ele está conectado; senão, por SMS como antes. Se o número desconectar no meio, a mensagem vai por SMS.
+- Privacidade: a Evolution **não guarda** mensagens, contatos, conversas nem histórico (só os dados da conexão) e a telemetria fica desligada.
+- **Atenção:** a Evolution usa o WhatsApp Web, **não é a API oficial**. Use um número só do acampamento (nunca o celular pessoal de alguém); muitas mensagens ou denúncias podem fazer o WhatsApp bloquear o número.
 ## 2.34.1 — Atualizar com mais de 30 novidades
 
 - **Corrigido:** a atualização de um acampamento muito atrasado (mais de 30 alterações pendentes) parava logo depois de listar as novidades, com "✗ Falhou" e sem dizer o motivo. A lista era cortada com `| head -30` e, com `pipefail`, o corte derrubava o script antes do backup (nada era alterado). Agora o próprio `git log` limita a 30 e a lista termina com "… e mais N alteração(ões)".

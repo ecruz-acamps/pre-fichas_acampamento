@@ -54,6 +54,11 @@ export function lerConfig(env = process.env) {
     dominioBase: env.DOMINIO_BASE || 'movimentocampista.com.br',
     // Integração com o Quadrante: ligada por acampamento no painel central (Instâncias → Quadrante)
     integracaoQuadrante: bool(env.INTEGRACAO_QUADRANTE, false),
+    // WhatsApp do acampamento (Evolution API na VM): ligado pelo painel central, que grava aqui a instância e a chave
+    // DESTE acampamento (a chave só abre a instância dele; a chave-mestra fica só no painel central)
+    whatsapp: (env.WHATSAPP_URL && env.WHATSAPP_INSTANCIA && env.WHATSAPP_TOKEN) ? {
+      url: env.WHATSAPP_URL.replace(/\/+$/, ''), instancia: env.WHATSAPP_INSTANCIA, token: env.WHATSAPP_TOKEN,
+    } : null,
     contaObrigatoria: bool(env.CONTA_OBRIGATORIA, true),
     // Envio de e-mails (recuperação de senha). Sem SMTP_HOST, a recuperação por e-mail fica desligada.
     smtp: env.SMTP_HOST ? {

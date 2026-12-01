@@ -5,6 +5,7 @@ import { limparSessoesExpiradas } from './sessao.js'
 import { aplicarMarcaInicial } from './marca.js'
 import { carregarModalidades } from './modalidades.js'
 import { chavesPush, escutarMudancas } from './avisos.js'
+import { iniciarFilaWhatsapp } from './whatsapp.js'
 
 const config = lerConfig()
 const pool = criarPool(config.databaseUrl)
@@ -16,6 +17,7 @@ await aplicarMarcaInicial(pool, config.marcaInicial, app.log, config.nomeInicial
 
 await chavesPush(pool)            // gera as chaves dos avisos no celular na primeira vez
 const pararAvisos = escutarMudancas(pool, { config, log: app.log })
+const pararWhatsapp = iniciarFilaWhatsapp(pool, { config, log: app.log })   // nada faz se o WhatsApp não estiver ligado
 
 const limpeza = setInterval(() => limparSessoesExpiradas(pool).catch((e) => app.log.error(e)), 60 * 60 * 1000)
 limpeza.unref()
@@ -24,6 +26,7 @@ async function encerrar(sinal) {
   app.log.info(`Recebido ${sinal}, encerrando…`)
   app.verificadorAtualizacao.parar()
   await pararAvisos()
+  await pararWhatsapp()
   await app.close()
   await pool.end()
   process.exit(0)

@@ -607,3 +607,7 @@ a.botao-secundario { text-decoration: none; display: inline-block; }
 .modalidade-ficha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
 .modalidade-ficha select { min-height: 36px; }
 .modalidade-ficha .erro { flex-basis: 100%; margin: 0; }
+
+/* WhatsApp do acampamento */
+.whatsapp-qr { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.whatsapp-qr img { background: #fff; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }

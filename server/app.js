@@ -15,6 +15,7 @@ import { criarVerificador, lerVersaoInstalada } from './versao.js'
 import rotasPublicas from './rotas/publico.js'
 import rotasAuth from './rotas/auth.js'
 import rotasModalidades from './rotas/modalidades.js'
+import rotasWhatsapp from './rotas/whatsapp.js'
 import { carregarModalidades } from './modalidades.js'
 import rotasSso from './rotas/sso.js'
 import rotasFila from './rotas/fila.js'
@@ -28,7 +29,7 @@ import rotasConta from './rotas/conta.js'
 import rotasIntegracao from './rotas/integracao.js'
 import { criarEmail } from './email.js'
 
-export async function construirApp({ pool, config, logger = true, chavesLicenca = CHAVES_LICENCA, versaoInstalada = lerVersaoInstalada(), email = undefined, fetchSso = undefined }) {
+export async function construirApp({ pool, config, logger = true, chavesLicenca = CHAVES_LICENCA, versaoInstalada = lerVersaoInstalada(), email = undefined, fetchSso = undefined, fetchWhatsapp = undefined }) {
   const app = Fastify({
     logger: logger && {
       level: config.logNivel,
@@ -119,12 +120,14 @@ export async function construirApp({ pool, config, logger = true, chavesLicenca 
 
   await app.register(rotasPublicas)
   if (fetchSso) app.decorate('fetchSso', fetchSso)
+  if (fetchWhatsapp) app.decorate('fetchWhatsapp', fetchWhatsapp)
   app.decorate('entra', {})   // preenchido pelas rotas do login Microsoft (apagar grupo ao excluir núcleo)
   // Modalidades cadastráveis: a lista do banco vale para todo o servidor. Na partida a tabela (ou uma coluna nova dela) pode ainda não existir
   // (as migrações rodam DEPOIS de construir o app em server/index.js, que recarrega a lista logo após migrar).
   try { await carregarModalidades(pool) } catch (e) { if (!String(e.code).startsWith('42')) throw e }   // 42xxx: tabela/coluna ainda não existe (migração pendente)
   await app.register(rotasAuth)
   await app.register(rotasModalidades)
+  await app.register(rotasWhatsapp)
   await app.register(rotasSso)
   await app.register(rotasFila)
   await app.register(rotasUsuarios)

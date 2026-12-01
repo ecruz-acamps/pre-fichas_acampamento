@@ -88,6 +88,10 @@ services:
       MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
       # Integração com o Quadrante: ligada pelo painel central (Instâncias → Quadrante)
       INTEGRACAO_QUADRANTE: ${INTEGRACAO_QUADRANTE:-}
+      # WhatsApp do acampamento: ligado pelo painel central (Instâncias → WhatsApp); a rede vem do docker-compose.override.yml
+      WHATSAPP_URL: ${WHATSAPP_URL:-}
+      WHATSAPP_INSTANCIA: ${WHATSAPP_INSTANCIA:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       # Aviso de atualização (GitHub)
       ATUALIZACAO_VERIFICAR: ${ATUALIZACAO_VERIFICAR:-true}
       ATUALIZACAO_REPO: ${ATUALIZACAO_REPO:-ecruz-acamps/pre-fichas_acampamento}

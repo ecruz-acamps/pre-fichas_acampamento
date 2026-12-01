@@ -295,8 +295,8 @@ sms_destinatarios() {
       | awk -F'\t' -v i="$i" -v c="$com" 'NF>=4 {print $1"\037"i"\037"$2"\037"$3"\037"$4"\037"$5"\037"c}'   # separador \037: campos vazios não se juntam (TAB juntaria)
   done
 }
-sms_texto() { # tipo nome anos edicao comunidade → mensagem final
-  local tipo="$1" nome anos="$3" ed="$4" com="$5" m
+sms_texto() { # tipo nome anos edicao comunidade [canal] → mensagem final
+  local tipo="$1" nome anos="$3" ed="$4" com="$5" canal="${6:-sms}" m
   nome="$(primeiro_nome "$2")"
   if [ "$tipo" = aniversario ]; then m="$(sms_conf '.modelo_aniversario // ""')"
     [ -n "$m" ] || m='Olá, {nome}! Hoje é o seu aniversário. Que Deus abençoe a sua vida e Nossa Senhora interceda por você. Parabéns! {comunidade}'
@@ -304,8 +304,22 @@ sms_texto() { # tipo nome anos edicao comunidade → mensagem final
     [ -n "$m" ] || m='Olá, {nome}! Hoje faz {anos} ano(s) que você viveu o {acampamento}. Que o fogo do Espírito Santo continue aceso em você! Deus te abençoe. {comunidade}'
   fi
   m="${m//\{nome\}/$nome}"; m="${m//\{anos\}/$anos}"; m="${m//\{acampamento\}/$ed}"; m="${m//\{comunidade\}/$com}"
-  [ "$(sms_conf '.rodape_sair')" = false ] || m="$m Para não receber, responda SAIR."
+  if [ "$(sms_conf '.rodape_sair')" != false ]; then
+    # no WhatsApp a resposta "SAIR" não é lida pelo sistema: a pessoa avisa a coordenação (que põe na lista de não receber)
+    if [ "$canal" = whatsapp ]; then m="$m Para não receber estas mensagens, avise a coordenação do acampamento."; else m="$m Para não receber, responda SAIR."; fi
+  fi
   printf '%s' "$m"
+}
+# WhatsApp do acampamento: conectado? (guardado por execução, para não perguntar à Evolution a cada mensagem)
+declare -A WA_ESTADO=()
+wa_conectado() { # instância
+  [ -n "${WA_ESTADO[$1]+x}" ] || WA_ESTADO[$1]="$(timeout 15 "$SCRIPTS_COMP/whatsapp-compartilhado.sh" estado "$1" 2>/dev/null | head -1)"
+  [ "${WA_ESTADO[$1]}" = open ]
+}
+wa_enviar_um() { # instância e164 mensagem → 0 se aceito; 3 se o número do acampamento desconectou
+  local rc=0; printf '%s' "$3" | timeout 60 "$SCRIPTS_COMP/whatsapp-compartilhado.sh" enviar "$1" "${2#+}" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 3 ] && WA_ESTADO[$1]=close
+  return "$rc"
 }
 sms_enviar_um() { # e164 mensagem → 0 se aceito; 2 se limite (429)
   local corpo r dev; dev="$(conf_ler "$TB_ENV" TB_DEVICE)"
@@ -325,7 +339,7 @@ sms_ler_sair() {
 acao_sms_enviar() { # {previa?} — envia as mensagens de hoje (ou só gera a prévia)
   local p="$1" previa hoje lim n=0 env=0 pul=0 tipo i nome fone anos ed com e164 chave msg hist prev="[]" rc
   previa="$(jq -r '.previa // false' "$p")"; hoje="$(hoje_local)"; lim="$(sms_conf '.limite_dia // 200')"
-  [ "$previa" = true ] || [ -n "$(conf_ler "$TB_ENV" TB_KEY)" ] || { echo "✗ Configure a chave da API do textbee (Mensagens)."; return 1; }
+  local tem_sms=false wa_env=0 canal; [ -n "$(conf_ler "$TB_ENV" TB_KEY)" ] && tem_sms=true
   mkdir -p "$SMS_ENVIADOS" && chmod 700 "$SMS_ENVIADOS"; mkdir -p "$ESTADO/sms"; hist="$ESTADO/sms/$hoje.jsonl"
   [ "$previa" = true ] || sms_ler_sair
   while IFS=$'\037' read -r tipo i nome fone anos ed com; do
@@ -334,20 +348,25 @@ acao_sms_enviar() { # {previa?} — envia as mensagens de hoje (ou só gera a pr
     chave="$e164|$tipo|$ed"
     grep -qxF "$e164" "$SMS_BLOQ" 2>/dev/null && { pul=$((pul + 1)); continue; }
     grep -qxF "$chave" "$SMS_ENVIADOS/$hoje" "$SMS_ENVIADOS/.previa-$hoje" 2>/dev/null && continue   # já enviada hoje (ou mesmo telefone em outro acampamento)
-    n=$((n + 1)); msg="$(sms_texto "$tipo" "$nome" "$anos" "$ed" "$com")"
+    # canal: o WhatsApp DESTE acampamento, se conectado; senão SMS (textbee), se configurado
+    if wa_conectado "$i"; then canal=whatsapp; elif [ "$tem_sms" = true ]; then canal=sms; else canal=nenhum; fi
+    [ "$canal" != nenhum ] || [ "$previa" = true ] || { pul=$((pul + 1)); continue; }
+    n=$((n + 1)); msg="$(sms_texto "$tipo" "$nome" "$anos" "$ed" "$com" "$canal")"
     if [ "$previa" = true ]; then
-      prev="$(printf '%s' "$prev" | jq -c --arg t "$tipo" --arg i "$i" --arg n "$(primeiro_nome "$nome")" --arg f "$(mascara "$e164")" --arg m "$msg" '. + [{tipo:$t, instancia:$i, nome:$n, telefone:$f, mensagem:$m}]')"
+      prev="$(printf '%s' "$prev" | jq -c --arg t "$tipo" --arg i "$i" --arg n "$(primeiro_nome "$nome")" --arg f "$(mascara "$e164")" --arg m "$msg" --arg c "$canal" '. + [{tipo:$t, instancia:$i, nome:$n, telefone:$f, mensagem:$m, canal:$c}]')"
       ( umask 077; echo "$chave" >> "$SMS_ENVIADOS/.previa-$hoje" )   # dedupe da própria prévia
       continue
     fi
     [ "$env" -lt "$lim" ] || { echo "⚠ Limite diário ($lim) atingido; o restante fica para amanhã."; break; }
-    sms_enviar_um "$e164" "$msg"; rc=$?
-    if [ "$rc" = 0 ]; then env=$((env + 1)); ( umask 077; echo "$chave" >> "$SMS_ENVIADOS/$hoje" )
-      jq -nc --arg h "$(date +%H:%M)" --arg t "$tipo" --arg i "$i" --arg n "$(primeiro_nome "$nome")" --arg f "$(mascara "$e164")" '{hora:$h, tipo:$t, instancia:$i, nome:$n, telefone:$f, ok:true}' >> "$hist"
+    if [ "$canal" = whatsapp ]; then wa_enviar_um "$i" "$e164" "$msg"; rc=$?; else sms_enviar_um "$e164" "$msg"; rc=$?; fi
+    if [ "$rc" = 3 ] && [ "$tem_sms" = true ]; then canal=sms; msg="$(sms_texto "$tipo" "$nome" "$anos" "$ed" "$com" sms)"; sms_enviar_um "$e164" "$msg"; rc=$?; fi   # o número desconectou no meio: vai por SMS
+    if [ "$rc" = 0 ]; then env=$((env + 1)); [ "$canal" = whatsapp ] && wa_env=$((wa_env + 1)); ( umask 077; echo "$chave" >> "$SMS_ENVIADOS/$hoje" )
+      jq -nc --arg h "$(date +%H:%M)" --arg t "$tipo" --arg i "$i" --arg n "$(primeiro_nome "$nome")" --arg f "$(mascara "$e164")" --arg c "$canal" '{hora:$h, tipo:$t, instancia:$i, nome:$n, telefone:$f, ok:true, canal:$c}' >> "$hist"
     elif [ "$rc" = 2 ]; then echo "⚠ O textbee recusou por limite do plano (429). O restante fica para amanhã."; break
     else jq -nc --arg h "$(date +%H:%M)" --arg t "$tipo" --arg i "$i" --arg f "$(mascara "$e164")" --arg e "${SMS_ERRO:-falhou}" '{hora:$h, tipo:$t, instancia:$i, telefone:$f, ok:false, erro:$e}' >> "$hist"
     fi
-    sleep "${PREFICHAS_SMS_INTERVALO:-2}"
+    # WhatsApp devagar (intervalo aleatório) para não arriscar o número do acampamento; SMS como antes
+    if [ "$canal" = whatsapp ]; then sleep "${PREFICHAS_WA_INTERVALO:-$((8 + RANDOM % 8))}"; else sleep "${PREFICHAS_SMS_INTERVALO:-2}"; fi
   done < <(sms_destinatarios)
   chmod 644 "$hist" 2>/dev/null || true
   if [ "$previa" = true ]; then
@@ -356,7 +375,7 @@ acao_sms_enviar() { # {previa?} — envia as mensagens de hoje (ou só gera a pr
     echo "✓ Prévia de hoje: $n mensagem(ns) ($pul sem celular válido ou que pediram para não receber). Nada foi enviado."; return 0
   fi
   conf_gravar "$TB_ENV" TB_ULTIMO_DIA "$hoje"
-  echo "✓ Mensagens de hoje: $env enviada(s) ao textbee; $pul pulada(s) (sem celular válido ou pediram para não receber)."
+  echo "✓ Mensagens de hoje: $env enviada(s) ($wa_env pelo WhatsApp dos acampamentos, $((env - wa_env)) por SMS); $pul pulada(s) (sem celular válido, pediram para não receber ou acampamento sem WhatsApp conectado e sem SMS)."
 }
 acao_sms_teste() { # {telefone}
   local f; f="$(fone_e164 "$(jq -r '.telefone // empty' "$1")")"; [ -n "$f" ] || { echo "✗ Telefone inválido."; return 1; }
