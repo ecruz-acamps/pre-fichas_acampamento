@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 2.34.1 — Atualizar com mais de 30 novidades
+
+- **Corrigido:** a atualização de um acampamento muito atrasado (mais de 30 alterações pendentes) parava logo depois de listar as novidades, com "✗ Falhou" e sem dizer o motivo. A lista era cortada com `| head -30` e, com `pipefail`, o corte derrubava o script antes do backup (nada era alterado). Agora o próprio `git log` limita a 30 e a lista termina com "… e mais N alteração(ões)".
+- Atenção: o acampamento usa o script de atualização que **já está instalado nele**. Um acampamento que está com uma versão anterior a esta e tem mais de 30 novidades precisa ser atualizado uma vez pelo terminal: `cd /opt/<acampamento> && sudo git pull --ff-only origin main` e depois `sudo ./scripts/atualizar.sh --forcar`. Daí em diante, o botão do painel funciona.
+
 ## 2.34.0 — Integração com o Quadrante
 
 - **Ligada acampamento por acampamento, no painel central:** a lista de instâncias ganha a coluna **Quadrante** (ligar/desligar). Desligada por padrão: sem ligar, o acampamento não mostra a opção, não gera chave e a API da integração não responde. Ligar ou desligar grava `INTEGRACAO_QUADRANTE` só no `.env` daquele acampamento e reinicia só ele.
