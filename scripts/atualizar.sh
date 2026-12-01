@@ -29,7 +29,10 @@ if [ "$ATUAL" = "$NOVA" ] && [ "${1:-}" != "--forcar" ]; then
 fi
 if [ "$ATUAL" != "$NOVA" ]; then
   echo "Novidades:"
-  git log --format='  • %s' "$ATUAL..$NOVA" | head -30
+  # -n 30 no próprio git log: com "| head -30" e pipefail, mais de 30 novidades derrubavam o script (SIGPIPE, saída 141)
+  git log -n 30 --format='  • %s' "$ATUAL..$NOVA"
+  TOTAL="$(git rev-list --count "$ATUAL..$NOVA")"
+  [ "$TOTAL" -le 30 ] || echo "  … e mais $((TOTAL - 30)) alteração(ões) antiga(s)."
 fi
 
 echo "→ Fazendo backup antes de atualizar…"
