@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 2.36.0 — WhatsApp: posição na fila por marcos
+
+- **Configurações → WhatsApp do acampamento → "Avisar a posição na fila"** (desligado por padrão) e **Marcos da fila** (padrão 50, 20, 10, 5): a pessoa recebe "Olá, Maria! Sua posição na fila do … (Sênior) agora é *20º*." **só quando chega a um marco**, nunca a cada posição (quem passa de 50 para 49 não recebe nada).
+- Ao ligar a opção ninguém recebe de imediato: o marco atual de cada um é só anotado. Quem vai para o fim da fila tem o marco recalculado sem mensagem, e os avisos recomeçam a partir dali.
+- Conferência a cada 5 minutos; as mensagens entram na mesma fila lenta do WhatsApp (intervalo aleatório e limite por dia).
+
 ## 2.35.0 — WhatsApp de cada acampamento (autohospedado)
 
 - **Um número de WhatsApp por acampamento:** os campistas do Padre Pio recebem do número do Padre Pio, os da Santa Albertina do número da Santa Albertina. Base: **Evolution API v2.3.8** (código aberto) rodando **na própria VM**, uma instância por acampamento.
