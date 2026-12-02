@@ -297,10 +297,10 @@ export async function planejar(pool, registros, { hoje = new Date() } = {}) {
 
   for (const r of registros) {
     const m = mapearLinha(r, { hoje, tribos })
-    if (m.quarentena) { quarentena.push({ linha: r.numero, nome: limpar(r.valores.nome), cpf: r.valores.cpf, telefone: r.valores.telefone, motivo: m.quarentena }); continue }
+    if (m.quarentena) { quarentena.push({ linha: r.numero, nome: limpar(r.valores.nome), cpf: r.valores.cpf, telefone: r.valores.telefone, motivo: m.quarentena, valores: r.valores }); continue }
     const cpf = m.ficha.cpf
     if (cpf) {
-      if (vistosCpf.has(cpf)) { quarentena.push({ linha: r.numero, nome: m.ficha.nome_completo, cpf, telefone: m.ficha.telefone, motivo: `CPF repetido na planilha (já na linha ${vistosCpf.get(cpf)}).` }); continue }
+      if (vistosCpf.has(cpf)) { quarentena.push({ linha: r.numero, nome: m.ficha.nome_completo, cpf, telefone: m.ficha.telefone, motivo: `CPF repetido na planilha (já na linha ${vistosCpf.get(cpf)}).`, valores: r.valores }); continue }
       vistosCpf.set(cpf, r.numero)
     }
     const chave = `${semAcento(m.ficha.nome_completo)}|${m.ficha.data_nascimento}`
@@ -368,14 +368,19 @@ const COLUNAS = ['created_at', 'nome_completo', 'data_nascimento', 'estado_civil
 
 export const loteNovo = (agora = new Date()) => `importacao-${agora.toISOString().slice(0, 19).replace(/[-:T]/g, '')}`
 
-/** Grava o plano numa transação única: ou entra tudo, ou nada. A data da pré-ficha da planilha é mantida. */
-export async function aplicar(pool, plano, { lote, arquivo = null, por = null } = {}) {
+/**
+ * Grava o plano numa transação única: ou entra tudo, ou nada. A data da pré-ficha da planilha é mantida.
+ * As linhas em quarentena e as fichas que pedem conferência ficam em importacao_pendencias (tela "Pendências da importação").
+ * `anexar`: grava num lote que já existe (uma pendência corrigida entra no mesmo lote da importação original).
+ */
+export async function aplicar(pool, plano, { lote, arquivo = null, por = null, anexar = false } = {}) {
   if (!/^[A-Za-z0-9._-]{3,60}$/.test(lote ?? '')) throw new Error('Nome de lote inválido (3 a 60 letras, números, ponto, hífen ou sublinhado).')
   const agora = new Date().toISOString()
   const ordenadas = [...plano.importar].sort((a, b) => (a.ficha.data_pre_ficha ?? '9999').localeCompare(b.ficha.data_pre_ficha ?? '9999') || a.linha - b.linha)
   return transacao(pool, async (db) => {
     const { rowCount } = await db.query('select 1 from importacoes where lote = $1', [lote])
-    if (rowCount) throw new Error(`O lote "${lote}" já existe. Use outro nome (ou desfaça o anterior).`)
+    if (rowCount && !anexar) throw new Error(`O lote "${lote}" já existe. Use outro nome (ou desfaça o anterior).`)
+    if (!rowCount && anexar) throw new Error(`Lote "${lote}" não encontrado.`)
     await db.query(`select set_config('app.importacao', 'sim', true)`)   // autoriza manter a data original (só nesta transação)
 
     const ids = new Map(plano.jaMapa)
@@ -386,7 +391,12 @@ export async function aplicar(pool, plano, { lote, arquivo = null, por = null } 
         [e.numero, e.modalidade, `Criado na importação ${lote} (sem datas: complete se quiser).`])
       ids.set(`${e.modalidade}:${e.numero}`, a.id); criadas.push(a.id)
     }
-    await db.query('insert into importacoes (lote, arquivo, por) values ($1, $2, $3)', [lote, arquivo, por])
+    if (!anexar) await db.query('insert into importacoes (lote, arquivo, por) values ($1, $2, $3)', [lote, arquivo, por])
+    for (const q of anexar ? [] : plano.quarentena) {
+      await db.query(`insert into importacao_pendencias (lote, tipo, linha, motivo, valores) values ($1, 'quarentena', $2, $3, $4)`,
+        [lote, q.linha, q.motivo, JSON.stringify(q.valores ?? {})])
+    }
+    const novasIds = []
 
     const termos = JSON.stringify([`Ficha importada do sistema anterior (lote ${lote}). O aceite dos termos foi dado no formulário original.`])
     const dataImportacao = new Date().toLocaleDateString('pt-BR')
@@ -418,6 +428,11 @@ export async function aplicar(pool, plano, { lote, arquivo = null, por = null } 
       const { rows: [nova] } = await db.query(
         `insert into pre_fichas (${COLUNAS.join(', ')}) values (${COLUNAS.map((_, i) => `$${i + 1}`).join(', ')}) returning id`, valores)
       fichas++
+      novasIds.push(nova.id)
+      if (x.alertas.length && !anexar) {
+        await db.query(`insert into importacao_pendencias (lote, tipo, linha, motivo, pre_ficha_id) values ($1, 'conferir', $2, $3, $4)`,
+          [lote, x.linha, cortar(x.alertas.join('\n'), 2000), nova.id])
+      }
       for (const e of x.campista) {
         const acampamento = ids.get(`${e.modalidade}:${e.numero}`)
         const r = await db.query(
@@ -427,8 +442,9 @@ export async function aplicar(pool, plano, { lote, arquivo = null, por = null } 
       }
     }
     const resumo = { ...plano.resumo, gravadas: fichas, participacoesGravadas: participacoes, contasCriadas, edicoesCriadas: criadas.length }
-    await db.query('update importacoes set resumo = $2, acampamentos_criados = $3 where lote = $1', [lote, JSON.stringify(resumo), criadas])
-    return resumo
+    if (anexar) await db.query('update importacoes set acampamentos_criados = acampamentos_criados || $2::bigint[] where lote = $1', [lote, criadas])
+    else await db.query('update importacoes set resumo = $2, acampamentos_criados = $3 where lote = $1', [lote, JSON.stringify(resumo), criadas])
+    return { ...resumo, ids: novasIds }
   }).then(async (resumo) => {
     if (plano.tribosNovas?.length) {
       const marca = await carregarMarca(pool)

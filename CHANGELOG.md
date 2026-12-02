@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 2.40.0 — Pendências da importação
+
+- Novo menu **Pendências da importação** (só administrador), com três abas:
+  - **Não importadas:** as linhas da planilha que ficaram em quarentena agora ficam **guardadas no sistema** (antes só no relatório). Clique em **Corrigir**, ajuste os campos (data de nascimento, data da pré-ficha, modalidade aguardada, onde foi campista…) e clique em **Importar com estas correções**. A ficha entra no **mesmo lote** da importação original, com a data da pré-ficha da planilha. Se ainda faltar algo, a tela diz o motivo e guarda o que foi digitado. Linhas que não devem entrar podem ser **descartadas**, com motivo obrigatório.
+  - **Para conferir:** fichas que entraram, mas com algo a conferir (nome de uma palavra, possível duplicata, CPF ou e-mail inválido, modalidade que não bate com a idade). **Abrir ficha** mostra a ficha completa, e **Conferida** tira da lista.
+  - **Resolvidas:** o que já foi importado, descartado ou conferido, com quem fez. Dá para reabrir.
+- Desfazer um lote apaga também as pendências dele.
+- Vale para as importações feitas a partir desta versão.
+
 ## 2.38.1 — Painel central mostra o número da versão
 
 - O painel central mostrava a versão como um código interno (ex.: `6a2d1a3`, o commit). Agora mostra o **número da versão** (ex.: **2.38.1**) em três lugares: no topo ("versão do painel"), na coluna **Versão** de cada acampamento e na mensagem "Painel central atualizado para a versão …". O código do commit continua disponível ao passar o mouse sobre o número.
