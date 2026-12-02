@@ -3111,4 +3111,49 @@ describe('API', { skip: pular }, () => {
     })
   })
 
+
+  // ------------------------------------------------------------------ Retirar da fila (com justificativa)
+  describe('retirar da fila', () => {
+    const jar = {}
+    const conta = (method, url, payload) => app.inject({ method, url, payload, headers: { ...H, ...(jar.p ? { cookie: jar.p } : {}) } })
+    const dig = (n) => { const d = String(n).padStart(9, '0').split('').map(Number); const v = (a) => { const r = (a.reduce((x, y, i) => x + y * (a.length + 1 - i), 0) * 10) % 11; return r === 10 ? 0 : r }; d.push(v(d)); d.push(v(d)); return d.join('') }
+    let id
+    before(async () => {
+      for (const quem of ['admin', 'equipe']) sessoes[quem] = (await login(`${quem}@x.com`)).cookie   // testes anteriores fazem logout
+      const r = await conta('POST', '/api/conta/cadastro', { cpf: dig(555123456), senha: 'senha-retirada-1', ficha: { ...FICHA, nome_completo: 'Rita Retirada', email: 'rita.retirada@x.com', telefone: '(48) 95555-1234' } })
+      assert.equal(r.statusCode, 201, r.body)
+      const c = r.cookies.find((k) => k.name === 'prefichas_conta'); jar.p = `${c.name}=${c.value}`
+      id = await idPorNome('Rita Retirada')
+    })
+
+    test('justificativa obrigatória (com detalhes); o seletor de status comum não retira', async () => {
+      assert.equal((await req('equipe', 'POST', `/api/admin/pre-fichas/${id}/retirar`, {})).statusCode, 400)
+      assert.equal((await req('equipe', 'POST', `/api/admin/pre-fichas/${id}/retirar`, { justificativa: 'curta' })).statusCode, 400)
+      const p = await req('equipe', 'PATCH', `/api/admin/pre-fichas/${id}`, { status: 'retirado' })
+      assert.equal(p.statusCode, 400); assert.match(p.json().mensagem, /Retirar da fila/)
+      assert.equal((await req('equipe', 'POST', '/api/admin/pre-fichas/999999/retirar', { justificativa: 'já fez acampamento em Curitiba' })).statusCode, 404)
+      assert.equal((await app.inject({ method: 'POST', url: `/api/admin/pre-fichas/${id}/retirar`, headers: H, payload: { justificativa: 'sem login nenhum aqui' } })).statusCode, 401)
+    })
+
+    test('retirar: sai da fila (status "Retirado da fila"), a justificativa vai para o histórico e a auditoria; não retira duas vezes', async () => {
+      const r = await req('equipe', 'POST', `/api/admin/pre-fichas/${id}/retirar`, { justificativa: 'Já fez o Juvenil em Curitiba (PR) em 2023, confirmado com a coordenação de lá.' })
+      assert.equal(r.statusCode, 200, r.body)
+      assert.equal(r.json().ficha.status, 'retirado')
+      const { rows: [h] } = await pool.query(`select tipo, status_anterior, status_novo, observacao from pre_fichas_historico where pre_ficha_id = $1 and tipo = 'retirada'`, [id])
+      assert.deepEqual([h.tipo, h.status_anterior, h.status_novo], ['retirada', 'aguardando', 'retirado']); assert.match(h.observacao, /Curitiba/)
+      assert.equal((await req('equipe', 'POST', `/api/admin/pre-fichas/${id}/retirar`, { justificativa: 'de novo, outra vez aqui' })).statusCode, 400)
+      const fila = (await req('equipe', 'GET', '/api/admin/pre-fichas')).json().find((f) => f.id === id)
+      assert.equal(fila.status, 'retirado')
+    })
+
+    test('a pessoa retirada vê o aviso e não consegue se inscrever de novo; a coordenação devolve à fila mudando o status', async () => {
+      const eu = (await conta('GET', '/api/conta/eu')).json()
+      assert.equal(eu.ficha.status, 'retirado'); assert.equal(eu.ficha.rotulo, 'Retirado da fila'); assert.equal(eu.ficha.ativa, false)
+      const nova = await conta('POST', '/api/conta/pre-ficha', { ...FICHA, nome_completo: 'Rita Retirada', email: 'rita.retirada@x.com', modalidade: 'juvenil' })
+      assert.equal(nova.statusCode, 409); assert.match(nova.json().mensagem, /retirada da fila pela coordenação/)
+      assert.equal((await req('equipe', 'PATCH', `/api/admin/pre-fichas/${id}`, { status: 'aguardando' })).statusCode, 200)
+      assert.equal((await conta('GET', '/api/conta/eu')).json().ficha.ativa, true, 'de volta à fila')
+    })
+  })
+
 })

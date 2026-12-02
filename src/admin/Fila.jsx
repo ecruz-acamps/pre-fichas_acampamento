@@ -344,7 +344,7 @@ export default function Fila({ usuario, marca, nucleos }) {
                   <td onClick={(e) => e.stopPropagation()}>
                     <select className={`status status-${l.status}`} value={l.status}
                       onChange={(e) => atualizar(l.id, { status: e.target.value })} aria-label="Alterar status">
-                      {STATUS.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
+                      {STATUS.filter((s) => s.valor !== 'retirado' || l.status === 'retirado').map((s) => <option key={s.valor} value={s.valor} disabled={s.valor === 'retirado'}>{s.rotulo}</option>)}
                     </select>
                   </td>
                 </tr>

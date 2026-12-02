@@ -8,7 +8,7 @@ import { carregarMarca } from '../marca.js'
 const STATUS_VALIDOS = STATUS.map((s) => s.valor)
 // Status que significam "a pessoa aceitou": zeram a contagem de recusas seguidas
 const STATUS_ACEITE = ['confirmado', 'participou']
-const TIPOS_AUDITORIA = ['inscricao', 'status', 'observacao', 'recusa', 'fim_da_fila', 'acampamento', 'preferencia', 'conjuge']
+const TIPOS_AUDITORIA = ['inscricao', 'status', 'observacao', 'recusa', 'fim_da_fila', 'acampamento', 'preferencia', 'conjuge', 'retirada']
 const DATA = /^\d{4}-\d{2}-\d{2}$/
 
 const SQL_HISTORICO = `
@@ -233,6 +233,7 @@ export default async function rotasFila(app) {
     const temObs = Object.hasOwn(corpo, 'observacoes_internas')
     if (!Number.isInteger(id) || (!temStatus && !temObs)) return reply.code(400).send({ mensagem: 'Nada para alterar.' })
     if (temStatus && !STATUS_VALIDOS.includes(corpo.status)) return reply.code(400).send({ mensagem: 'Status inválido.' })
+    if (temStatus && corpo.status === 'retirado') return reply.code(400).send({ mensagem: 'Para retirar da fila, use o botão "Retirar da fila" (a justificativa é obrigatória).' })
     const obs = temObs ? (typeof corpo.observacoes_internas === 'string' ? corpo.observacoes_internas.trim() : '') : null
     if (temObs && obs.length > 4000) return reply.code(400).send({ mensagem: 'Observação longa demais.' })
     if (!(await podeVerFicha(pool, req.usuario, id))) return reply.code(404).send({ mensagem: 'Pré-ficha não encontrada.' })
@@ -288,6 +289,29 @@ export default async function rotasFila(app) {
     if (resultado.erro) return reply.code(400).send({ mensagem: resultado.erro })
     const { rows: [ficha] } = await pool.query(SQL_FICHAS('p.id = $1'), [id])
     return { ...resultado, ficha: limparFicha(ficha) }
+  })
+
+  // Retirar da fila: a pessoa já fez acampamento em outro lugar (ou outro motivo). Justificativa obrigatória (no histórico).
+  // Pode quem pode alterar a ficha (coordenador só no seu núcleo). Para voltar, muda-se o status de novo (fica no histórico).
+  app.post('/api/admin/pre-fichas/:id/retirar', autenticado(), async (req, reply) => {
+    const id = Number(req.params.id)
+    const justificativa = lerTextoObrigatorio(req.body?.justificativa)
+    if (!justificativa || justificativa.length < 10) return reply.code(400).send({ mensagem: 'Escreva a justificativa (pelo menos 10 caracteres). Ex.: já fez o Juvenil em Curitiba em 2023.' })
+    if (!Number.isInteger(id) || !(await podeVerFicha(pool, req.usuario, id))) return reply.code(404).send({ mensagem: 'Pré-ficha não encontrada.' })
+    const r = await transacao(pool, async (db) => {
+      const { rows: [f] } = await db.query('select status from pre_fichas where id = $1 for update', [id])
+      if (!f) return null
+      if (f.status === 'retirado') return { erro: 'Esta pessoa já foi retirada da fila.' }
+      if (f.status === 'participou') return { erro: 'Esta pessoa já participou deste acampamento.' }
+      await db.query(`update pre_fichas set status = 'retirado', atualizado_em = now(), atualizado_por = $2 where id = $1`, [id, req.usuario.id])
+      await db.query(`insert into pre_fichas_historico (pre_ficha_id, usuario_id, tipo, status_anterior, status_novo, observacao)
+        values ($1, $2, 'retirada', $3, 'retirado', $4)`, [id, req.usuario.id, f.status, justificativa])
+      return { ok: true }
+    })
+    if (!r) return reply.code(404).send({ mensagem: 'Pré-ficha não encontrada.' })
+    if (r.erro) return reply.code(400).send({ mensagem: r.erro })
+    const { rows: [ficha] } = await pool.query(SQL_FICHAS('p.id = $1'), [id])
+    return { ok: true, ficha: limparFicha(ficha) }
   })
 
   // Mover para o fim da fila manualmente (motivo obrigatório; fica na trilha de auditoria)

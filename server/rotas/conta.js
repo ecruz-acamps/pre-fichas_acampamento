@@ -294,6 +294,10 @@ export default async function rotasConta(app) {
     if (!(await licencaAtivada(pool))) return reply.code(503).send({ mensagem: 'As inscrições ainda não estão disponíveis.' })
     const id = req.participante.id
     if (await fichaAtiva(id)) return reply.code(409).send({ mensagem: 'Você já tem uma pré-ficha na fila.' })
+    // retirada da fila pela coordenação (ex.: já fez acampamento em outro lugar): só a coordenação devolve à fila
+    const { rows: [retirada] } = await pool.query(`select 1 from pre_fichas where status = 'retirado' and (participante_id = $1 or ($2::text is not null and cpf = $2)) limit 1`,
+      [id, req.participante.cpf ?? null])
+    if (retirada) return reply.code(409).send({ mensagem: 'Sua pré-ficha foi retirada da fila pela coordenação do acampamento. Se achar que foi um engano, fale com a coordenação.' })
     const f = normalizarEntrada(req.body)
     const marca = await carregarMarca(pool)
     const erros = validar(f, marca.termos.length)

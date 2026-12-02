@@ -62,6 +62,8 @@ export const STATUS = [
   { valor: 'confirmado', rotulo: 'Confirmado', cor: 'verde' },
   { valor: 'desistiu', rotulo: 'Desistiu', cor: 'cinza' },
   { valor: 'participou', rotulo: 'Já participou', cor: 'roxo' },
+  // só pelo botão "Retirar da fila" (com justificativa), nunca pelo seletor de status
+  { valor: 'retirado', rotulo: 'Retirado da fila', cor: 'cinza' },
 ]
 
 export const STATUS_NA_FILA = ['aguardando', 'em_contato']

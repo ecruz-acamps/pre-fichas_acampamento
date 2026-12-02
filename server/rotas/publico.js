@@ -82,7 +82,7 @@ export async function conferirCaptcha(cfg, token, ip) {
 export async function acharDuplicada(db, registro, cpf = null) {
   const { rows: [existente] } = await db.query(
     `select id from pre_fichas
-      where status in ('aguardando', 'em_contato', 'confirmado')
+      where status in ('aguardando', 'em_contato', 'confirmado', 'retirado')   -- retirada pela coordenação também bloqueia
         and ((chave_local(nome_completo) = chave_local($1) and data_nascimento = $2) or ($3::text is not null and cpf = $3))
       order by id limit 1`, [registro.nome_completo, registro.data_nascimento, cpf])
   return existente
