@@ -3109,6 +3109,69 @@ describe('API', { skip: pular }, () => {
       assert.equal((await pool.query('select marco_fila_avisado m from pre_fichas where id = $1', [ids.Beto])).rows[0].m, 100000)
       await ligarOpcao({ whatsappPosicao: false, whatsappMarcos: [50, 20, 10, 5] })
     })
+
+    test('conversas: opção desligada = nada recebido; segredo errado = 404; mensagem ligada à pré-ficha; coordenador só do núcleo; resposta vai para a fila', async () => {
+      const { segredoWebhook, lerEvento, chaveFone } = await import('../conversas.js')
+      const seg = segredoWebhook(CFG.token)
+      const evento = (tel, id, message, extra = {}) => ({ event: 'messages.upsert', instance: CFG.instancia, data: { key: { remoteJid: `${tel}@s.whatsapp.net`, fromMe: false, id }, pushName: 'Zé', message, ...extra } })
+      const postar = (corpo, s2 = seg) => wapp.inject({ method: 'POST', url: `/api/whatsapp/evento/${s2}`, payload: corpo })
+      await pool.query('delete from whatsapp_mensagens'); await pool.query('delete from whatsapp_fila')
+      // ficha do núcleo da coordenadora e ficha de fora
+      const { rows: [dentro] } = await pool.query(`select p.id from pre_fichas p join ficha_nucleos fn on fn.pre_ficha_id = p.id join usuario_nucleos un on un.nucleo_id = fn.nucleo_id
+        join usuarios u on u.id = un.usuario_id where u.email = 'coord@x.com' limit 1`)
+      const { rows: [fora] } = await pool.query(`select p.id from pre_fichas p where not exists (select 1 from ficha_nucleos fn join usuario_nucleos un on un.nucleo_id = fn.nucleo_id
+        join usuarios u on u.id = un.usuario_id where fn.pre_ficha_id = p.id and u.email = 'coord@x.com') limit 1`)
+      await pool.query(`update pre_fichas set telefone = '(48) 99111-2222' where id = $1`, [dentro.id])
+      await pool.query(`update pre_fichas set telefone = '(47) 99333-4444' where id = $1`, [fora.id])
+
+      assert.equal(chaveFone('5548991112222'), chaveFone('554891112222'), 'com ou sem o 9 é o mesmo celular')
+      assert.equal(lerEvento(evento('5548991112222', 'x', { conversation: 'oi' }, { key: { remoteJid: '123@g.us', id: 'g' } })), null, 'grupo é ignorado')
+      assert.equal(lerEvento({ ...evento('5548991112222', 'y', { conversation: 'oi' }), data: { key: { remoteJid: '5548991112222@s.whatsapp.net', fromMe: true, id: 'y' }, message: { conversation: 'eu' } } }), null, 'mensagem do próprio número é ignorada')
+
+      assert.equal((await postar(evento('5548991112222', 'm1', { conversation: 'Sim, quero ir!' }))).json().ignorado, true, 'opção desligada: não grava')
+      assert.equal((await pedirW(wapp, 'GET', '/api/admin/conversas')).statusCode, 404)
+      await ligarOpcao({ whatsappConversas: true })
+      assert.equal((await postar(evento('5548991112222', 'm1', { conversation: 'Sim' }), 'a'.repeat(64))).statusCode, 404, 'segredo errado')
+      assert.equal((await postar({ ...evento('5548991112222', 'm1', { conversation: 'Sim' }), instance: 'prefichas-santa-albertina' })).statusCode, 404, 'outra instância')
+      assert.equal((await postar(evento('554891112222', 'm1', { conversation: 'Sim, quero ir!' }))).statusCode, 200)
+      assert.equal((await postar(evento('554891112222', 'm1', { conversation: 'Sim, quero ir!' }))).statusCode, 200, 'repetido não duplica')
+      const audio = Buffer.from('OggS-audio-falso').toString('base64')
+      await postar(evento('5547993334444', 'm2', { audioMessage: { mimetype: 'audio/ogg; codecs=opus' }, base64: audio }))
+      await postar(evento('5521988887777', 'm3', { conversation: 'Quem é?' }))
+
+      const todas = (await pedirW(wapp, 'GET', '/api/admin/conversas')).json()
+      assert.equal(todas.length, 3)
+      const c1 = todas.find((c) => c.telefone === '554891112222')
+      assert.equal(c1.preFichaId, dentro.id); assert.equal(c1.naoLidas, 1)
+      assert.equal(todas.find((c) => c.telefone === '5521988887777').preFichaId, null, 'telefone sem pré-ficha')
+      const daCoord = (await wapp.inject({ method: 'GET', url: '/api/admin/conversas', headers: como('coord') })).json()
+      assert.deepEqual(daCoord.map((c) => c.telefone), ['554891112222'], 'coordenador vê só o núcleo dele')
+      assert.equal((await wapp.inject({ method: 'GET', url: '/api/admin/conversas/5547993334444', headers: como('coord') })).statusCode, 404)
+      const idAudio = (await pool.query(`select id from whatsapp_mensagens where evo_id = 'm2'`)).rows[0].id
+      assert.equal((await wapp.inject({ method: 'GET', url: `/api/admin/conversas/midia/${idAudio}`, headers: como('coord') })).statusCode, 404)
+      const arq = await pedirW(wapp, 'GET', `/api/admin/conversas/midia/${idAudio}`)
+      assert.equal(arq.statusCode, 200); assert.equal(arq.headers['content-type'], 'audio/ogg'); assert.equal(arq.body, 'OggS-audio-falso')
+
+      const msgs = (await pedirW(wapp, 'GET', '/api/admin/conversas/554891112222')).json()
+      assert.deepEqual(msgs.map((m) => m.texto), ['Sim, quero ir!'])
+      assert.equal((await pedirW(wapp, 'GET', '/api/admin/conversas')).json().find((c) => c.telefone === '554891112222').naoLidas, 0, 'abrir marca como lida')
+      assert.equal((await wapp.inject({ method: 'POST', url: '/api/admin/conversas/554891112222/responder', payload: { texto: ' ' }, headers: como('coord') })).statusCode, 400)
+      assert.equal((await wapp.inject({ method: 'POST', url: '/api/admin/conversas/5547993334444/responder', payload: { texto: 'oi' }, headers: como('coord') })).statusCode, 404, 'fora do núcleo')
+      assert.equal((await wapp.inject({ method: 'POST', url: '/api/admin/conversas/554891112222/responder', payload: { texto: 'Que ótima notícia!' }, headers: como('coord') })).statusCode, 200)
+      assert.deepEqual((await pool.query(`select telefone, texto, motivo from whatsapp_fila`)).rows, [{ telefone: '554891112222', texto: 'Que ótima notícia!', motivo: 'conversa' }])
+      const depois = (await pedirW(wapp, 'GET', '/api/admin/conversas/554891112222')).json()
+      assert.deepEqual(depois.at(-1), { ...depois.at(-1), direcao: 'saida', usuario: 'Coordenadora', envio: 'na fila' })
+
+      // arquivos com mais de 30 dias são apagados; a mensagem fica
+      await pool.query(`update whatsapp_mensagens set criado_em = now() - interval '31 days' where id = $1`, [idAudio])
+      const { iniciarConversas } = await import('../conversas.js')
+      const chamadas = []
+      const pararC = iniciarConversas(pool, { config: { ...wapp.config, porta: 3000 }, cliente: { configurarWebhook: async (url, l) => chamadas.push({ url, l }) }, cada: 60000 })
+      await new Promise((r) => setTimeout(r, 200)); await pararC()
+      assert.deepEqual(chamadas, [{ url: `http://prefichas-padre-pio:3000/api/whatsapp/evento/${seg}`, l: true }])
+      assert.deepEqual((await pool.query('select midia is null as sem, midia_apagada from whatsapp_mensagens where id = $1', [idAudio])).rows[0], { sem: true, midia_apagada: true })
+      await ligarOpcao({ whatsappConversas: false })
+    })
   })
 
 

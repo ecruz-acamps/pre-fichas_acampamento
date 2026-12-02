@@ -54,6 +54,10 @@ export function clienteWhatsapp(cfg, { fetch: f = globalThis.fetch } = {}) {
     },
     async desconectar() { await chamar('DELETE', `/instance/logout/${inst}`) },
     async enviar(numero, texto) { return chamar('POST', `/message/sendText/${inst}`, { number: numero, text: texto, delay: 1200 }) },
+    /** Liga (ou desliga) o aviso de mensagens recebidas para o servidor do acampamento (Conversas pelo WhatsApp). */
+    async configurarWebhook(url, ligado) {
+      return chamar('POST', `/webhook/set/${inst}`, { webhook: { enabled: ligado, url, byEvents: false, base64: true, events: ['MESSAGES_UPSERT'] } })
+    },
   }
 }
 

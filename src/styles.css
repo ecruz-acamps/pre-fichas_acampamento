@@ -611,3 +611,44 @@ a.botao-secundario { text-decoration: none; display: inline-block; }
 /* WhatsApp do acampamento */
 .whatsapp-qr { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .whatsapp-qr img { background: #fff; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
+
+/* ---------- conversas pelo WhatsApp ---------- */
+.conversas-grade { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 16px; align-items: start; }
+.conversas-lista, .conversa { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); min-width: 0; }
+.conversas-lista { padding: 10px; display: grid; gap: 8px; max-height: 72vh; overflow-y: auto; }
+.conversas-lista input { width: 100%; }
+.conversas-lista ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.conversa-item { width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; cursor: pointer; font: inherit; color: inherit; }
+.conversa-item:hover, .conversa-item.ativa { background: var(--cor-clara); }
+.conversa-topo, .conversa-sub { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.conversa-topo small { color: var(--texto-suave); white-space: nowrap; }
+.conversa-previa { color: var(--texto-suave); font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.conversa-badge { background: #25a244; color: #fff; border-radius: 999px; font-size: 0.74rem; padding: 0 7px; font-weight: 700; }
+.conversa-etiquetas { display: flex; gap: 4px; flex-wrap: wrap; }
+.conversa-etiquetas .selo { margin-left: 0; }
+.conversa-vazia { padding: 40px; text-align: center; border: 1px dashed var(--borda); border-radius: var(--raio); }
+.conversa { display: grid; grid-template-rows: auto 1fr auto auto auto; max-height: 72vh; }
+.conversa-cabecalho { padding: 12px 14px; border-bottom: 1px solid var(--borda); display: flex; gap: 10px; align-items: center; }
+.conversa-cabecalho small { color: var(--texto-suave); }
+.conversa-voltar { display: none; }
+.conversa-mensagens { overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: var(--fundo-linha); min-height: 260px; }
+.balao { max-width: 78%; padding: 8px 12px; border-radius: 12px; background: var(--cartao); border: 1px solid var(--borda); align-self: flex-start; display: grid; gap: 4px; }
+.balao.saida { align-self: flex-end; background: #dcf8c6; border-color: #c4e8a8; }
+.balao p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.balao img { max-width: 240px; border-radius: 8px; display: block; }
+.balao audio { max-width: 260px; }
+.balao-rodape { color: var(--texto-suave); font-size: 0.74rem; }
+.envio-falhou { color: var(--erro); font-weight: 500; }
+.conversa-resposta { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--borda); }
+.conversa-resposta textarea { flex: 1; resize: vertical; font: inherit; }
+.conversa > .dica { padding: 0 12px 10px; margin: 0; }
+@media (max-width: 760px) {
+  .conversas-grade { grid-template-columns: 1fr; }
+  .conversas-grade.com-aberta .conversas-lista { display: none; }
+  .conversas-grade:not(.com-aberta) .conversa-vazia { display: none; }
+  .conversa-voltar { display: inline; }
+}
+label.check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
+label.check input { flex: none; width: 18px; height: 18px; margin-top: 3px; accent-color: var(--cor); }
+.conversa-item, .conversa-item > span { min-width: 0; overflow: hidden; }
+.conversa-topo strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
