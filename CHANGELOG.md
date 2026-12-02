@@ -1,10 +1,13 @@
 # Histórico de versões
 
-## 2.37.1 — WhatsApp: mostrar o erro em vez de esconder a seção
+## 2.37.2 — WhatsApp: instância criada ao ligar
 
 - **Correção importante:** ao ligar o WhatsApp de um acampamento, a instância às vezes **não era criada** na Evolution. A Evolution responde 404 para instância inexistente, e o script entendia isso como "já existe". Agora ele só pula a criação se a instância estiver mesmo na lista. Quem já ligou: clique em **ligar** de novo no painel central, depois de atualizá-lo.
 - Os erros do WhatsApp passam a responder 503, e não 502: a Cloudflare trocava as respostas 502 pela página de erro dela. A instância inexistente ganhou uma mensagem que diz como resolver.
-- Respostas de erro em HTML (Cloudflare ou proxy) viram uma mensagem curta, e nunca o código da página.
+- Respostas de erro em HTML (Cloudflare ou proxy) viram uma mensagem curta na tela, e nunca o código da página.
+
+## 2.37.1 — WhatsApp: mostrar o erro em vez de esconder a seção
+
 - Com o WhatsApp ligado pelo painel central, mas o serviço de WhatsApp da VM sem responder, a seção **Configurações → WhatsApp do acampamento** sumia da tela. Agora ela aparece com o aviso do problema e o botão **Tentar de novo**.
 
 ## 2.37.0 — Posição na fila por núcleo no painel
