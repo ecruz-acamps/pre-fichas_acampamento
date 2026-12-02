@@ -118,3 +118,59 @@ export function iniciarFilaWhatsapp(pool, { config, log, cliente = clienteWhatsa
   rodar()
   return async () => { parado = true; clearInterval(t) }
 }
+
+// ---- Posição na fila por MARCOS (ex.: 50, 20, 10, 5): avisa só quando a pessoa chega a um marco novo.
+// marco_fila_avisado guarda o último marco já avisado (SEM_MARCO = ainda acima do maior marco). Na primeira vez que a
+// ficha é vista, o marco atual é só ANOTADO (ninguém recebe mensagem por ligar a opção). Se a pessoa for para o fim da
+// fila e o marco dela subir, é só anotado também, e os avisos recomeçam a partir dali.
+const SEM_MARCO = 100000
+export function marcoDe(posicao, marcos) {
+  let atual = SEM_MARCO
+  for (const m of marcos) if (posicao <= m && m < atual) atual = m
+  return atual
+}
+export function textoPosicao({ nome, acampamento, modalidade, posicao, link }) {
+  const primeiro = String(nome ?? '').trim().split(/\s+/)[0] || ''
+  return `Olá${primeiro ? `, ${primeiro}` : ''}! Sua posição na fila do ${acampamento}${modalidade ? ` (${modalidade})` : ''} agora é *${posicao}º*.`
+    + (link ? ` Acompanhe em ${link}` : '')
+}
+
+/** Confere as posições e põe na fila os avisos de quem chegou a um marco novo. Retorna quantos avisos entraram. */
+export async function verificarMarcos(pool, { config }) {
+  if (!config?.whatsapp) return 0
+  const marca = await carregarMarca(pool)
+  if (!marca.whatsappPosicao) return 0
+  const marcos = marca.whatsappMarcos ?? []
+  const { rows } = await pool.query(`select f.id, f.nome_completo, f.telefone, f.marco_fila_avisado as avisado,
+      coalesce(m.rotulo, f.modalidade) as modalidade,
+      row_number() over (partition by f.modalidade order by f.entrada_fila_em, f.id)::int as posicao
+    from pre_fichas f left join modalidades m on m.valor = f.modalidade
+    where f.status in ('aguardando', 'em_contato')`)
+  let n = 0
+  for (const f of rows) {
+    const atual = marcoDe(f.posicao, marcos)
+    if (f.avisado === atual) continue
+    const fone = foneWhatsapp(f.telefone)
+    if (f.avisado !== null && atual < f.avisado && fone) {
+      await pool.query(`insert into whatsapp_fila (telefone, texto, motivo, pre_ficha_id) values ($1, $2, 'posicao', $3)`,
+        [fone, textoPosicao({ nome: f.nome_completo, acampamento: marca.nome || 'acampamento', modalidade: f.modalidade, posicao: f.posicao, link: config.urlPublica }), f.id])
+      n++
+    }
+    await pool.query('update pre_fichas set marco_fila_avisado = $2 where id = $1', [f.id, atual])
+  }
+  return n
+}
+
+/** Confere os marcos de tempos em tempos (padrão: a cada 5 minutos). */
+export function iniciarMarcos(pool, { config, log, cada = 5 * 60000 } = {}) {
+  if (!config?.whatsapp) return async () => {}
+  let ocupado = false
+  const rodar = async () => {
+    if (ocupado) return
+    ocupado = true
+    try { await verificarMarcos(pool, { config }) } catch (e) { log?.error?.({ err: e }, 'WhatsApp: falha ao conferir os marcos da fila') } finally { ocupado = false }
+  }
+  const t = setInterval(rodar, cada); t.unref?.()
+  rodar()
+  return async () => clearInterval(t)
+}
