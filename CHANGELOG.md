@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 2.38.1 — Painel central mostra o número da versão
+
+- O painel central mostrava a versão como um código interno (ex.: `6a2d1a3`, o commit). Agora mostra o **número da versão** (ex.: **2.38.1**) em três lugares: no topo ("versão do painel"), na coluna **Versão** de cada acampamento e na mensagem "Painel central atualizado para a versão …". O código do commit continua disponível ao passar o mouse sobre o número.
 ## 2.38.0 — Retirar da fila (com justificativa)
 
 - Na ficha (Pré Ficha - Espera → clique na pessoa), novo botão **"Retirar da fila…"**, ao lado de "Mover para o fim da fila". Serve, por exemplo, quando o coordenador sabe que a pessoa **já fez algum acampamento em outro lugar do Brasil**. A **justificativa é obrigatória** (pelo menos 10 caracteres) e fica no **histórico da ficha** e na **Auditoria**.

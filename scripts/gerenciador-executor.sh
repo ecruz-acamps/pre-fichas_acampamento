@@ -463,11 +463,14 @@ acao_vpn_config() { # {perfil, redes, usuario}
   VPN_PERFIL="$perfil" VPN_REDES="$redes" VPN_USUARIO="$usuario" "$CODIGO/scripts/vpn-fortinet.sh" registrar
 }
 
+# Número da versão de uma instalação (ex.: 2.38.0, do package.json); se não houver, o commit curto
+versao_de() { local v; v="$(jq -r '.version // empty' "$1/package.json" 2>/dev/null)"; [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { printf '%s' "$v"; return; }; git -C "$1" rev-parse --short HEAD 2>/dev/null || true; }
+commit_de() { git -C "$1" rev-parse --short HEAD 2>/dev/null || true; }
 acao_atualizar_painel() {
   echo "→ Atualizando o painel central…"
   git -C "$CODIGO" pull -q --ff-only || { echo "✗ Não foi possível baixar a versão nova do painel."; return 1; }
   (cd "$BASE" && docker compose up -d --force-recreate >/dev/null) || { echo "✗ Falha ao reiniciar o painel."; return 1; }
-  echo "✓ Painel central atualizado para $(git -C "$CODIGO" rev-parse --short HEAD)."
+  echo "✓ Painel central atualizado para a versão $(versao_de "$CODIGO")."
 }
 # Depois de atualizar: apaga imagens e cache de construção do Docker que nenhum container usa e que têm mais de
 # 1 dia (cada atualização deixa a versão anterior para trás). Imagens em uso nunca são apagadas.
@@ -548,13 +551,13 @@ processar() { # arquivo do pedido
 
 # ---------------------------------------------------------------- estado publicado
 coletar() {
-  local itens=() i porta saude mem nome url pub versao proj
+  local itens=() i porta saude mem nome url pub versao commit proj
   for i in $(instancias); do
     porta="$(valor_env "$i" PORTA_LOCAL)"; porta="${porta:-3000}"
     nome="$(valor_env "$i" NOME_ACAMPAMENTO)"; url="$(valor_env "$i" URL_PUBLICA)"; pub="$(valor_env "$i" PUBLICACAO)"
     [ -z "$pub" ] && case "$(valor_env "$i" COMPOSE_PROFILES)" in *tunel*) pub=cloudflare ;; *caddy*) pub=propria ;; *) pub=proxy-externo ;; esac
     proj="$(valor_env "$i" COMPOSE_PROJECT_NAME)"
-    versao="$(git -C "/opt/$i" rev-parse --short HEAD 2>/dev/null || true)"
+    versao="$(versao_de "$OPT/$i")"; commit="$(commit_de "$OPT/$i")"
     saude=fora; curl -fsS -m 3 "http://127.0.0.1:${porta}/api/saude" >/dev/null 2>&1 && saude=ok
     mem="$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' 2>/dev/null | awk -v p="$proj" 'index($1,p"-")==1{split($2,a,"MiB"); s+=a[1]} END{if(s) printf "%.0f MB", s}')"
     local msh=false mst msc msseg=false qd=false wa=false wae=desligado
@@ -562,8 +565,8 @@ coletar() {
     case "$(valor_env "$i" MICROSOFT_HABILITADO)" in true|1|sim) msh=true ;; esac
     case "$(valor_env "$i" INTEGRACAO_QUADRANTE)" in true|1|sim) qd=true ;; esac
     mst="$(valor_env "$i" MICROSOFT_TENANT_ID)"; msc="$(valor_env "$i" MICROSOFT_CLIENT_ID)"; [ -n "$(valor_env "$i" MICROSOFT_CLIENT_SECRET)" ] && msseg=true
-    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s},"whatsapp":{"habilitado":%s,"estado":%s}}' \
-      "$(json_str "$i")" "$(json_str "$nome")" "$(json_str "$url")" "$(json_str "$pub")" "${porta//[^0-9]/}" "$(json_str "$versao")" "$saude" "$(json_str "$mem")" \
+    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"commit":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s},"whatsapp":{"habilitado":%s,"estado":%s}}' \
+      "$(json_str "$i")" "$(json_str "$nome")" "$(json_str "$url")" "$(json_str "$pub")" "${porta//[^0-9]/}" "$(json_str "$versao")" "$(json_str "$commit")" "$saude" "$(json_str "$mem")" \
       "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg" "$qd" "$wa" "$(json_str "${wae:-indisponivel}")")")
   done
   local lista; lista="$(IFS=,; echo "${itens[*]:-}")"
@@ -573,9 +576,9 @@ coletar() {
   read -r dt du dp < <(df -h / | awk 'NR==2{print $2, $3, $5}')
   docker ps --format '{{.Names}}' 2>/dev/null | grep -qx prefichas-proxy && proxy=true
   sites="$(ls /opt/prefichas-proxy/sites/*.caddy 2>/dev/null | grep -vc '_vazio' || true)"
-  local vpainel; vpainel="$(git -C "$CODIGO" rev-parse --short HEAD 2>/dev/null || true)"
-  printf '{"versao_painel":"%s","carga":"%s","cpus":%s,"memoria_total_mb":%s,"memoria_usada_mb":%s,"disco_total":"%s","disco_usado":"%s","disco_pct":"%s","proxy":%s,"dominios_diretos":%s}\n' \
-    "$vpainel" "$(cut -d' ' -f1 /proc/loadavg)" "$(nproc)" "${mt:-0}" "${mu:-0}" "$dt" "$du" "$dp" "$proxy" "${sites:-0}" > "$ESTADO/servidor.json.tmp" && mv -f "$ESTADO/servidor.json.tmp" "$ESTADO/servidor.json"
+  local vpainel cpainel; vpainel="$(versao_de "$CODIGO")"; cpainel="$(commit_de "$CODIGO")"
+  printf '{"versao_painel":"%s","commit_painel":"%s","carga":"%s","cpus":%s,"memoria_total_mb":%s,"memoria_usada_mb":%s,"disco_total":"%s","disco_usado":"%s","disco_pct":"%s","proxy":%s,"dominios_diretos":%s}\n' \
+    "$vpainel" "$cpainel" "$(cut -d' ' -f1 /proc/loadavg)" "$(nproc)" "${mt:-0}" "${mu:-0}" "$dt" "$du" "$dp" "$proxy" "${sites:-0}" > "$ESTADO/servidor.json.tmp" && mv -f "$ESTADO/servidor.json.tmp" "$ESTADO/servidor.json"
   local b vj='{"configurada":false}'; b="$(vpn_backend)"
   [ -n "$b" ] && vj="$(timeout 25 "$CODIGO/scripts/$b" estado-json 2>/dev/null)"
   printf '%s' "$vj" | jq -e . >/dev/null 2>&1 || vj='{"configurada":true,"erro":"não consegui ler a situação da VPN agora"}'

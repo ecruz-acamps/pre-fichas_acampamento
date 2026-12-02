@@ -159,3 +159,19 @@ test('integração com o Quadrante: liga e desliga por acampamento, só no .env 
   r = pedir({ acao: 'quadrante', instancia: 'prefichas-nao-existe', habilitar: true })
   assert.equal(r.tarefa.situacao, 'erro')
 })
+
+test('versão: o painel mostra o NÚMERO da versão (package.json), não o código do commit', () => {
+  const dir = instancia('prefichas-versao', { PUBLICACAO: 'direta' })
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', version: '2.38.0' }))
+  pedir({ acao: 'quadrante', instancia: 'prefichas-versao', habilitar: false })   // qualquer tarefa termina com a coleta
+  const lista = JSON.parse(readFileSync(join(D.dados, 'estado/instancias.json'), 'utf8')).instancias
+  assert.equal(lista.find((i) => i.pasta === 'prefichas-versao').versao, '2.38.0')
+  const srv = JSON.parse(readFileSync(join(D.dados, 'estado/servidor.json'), 'utf8'))
+  const doRepo = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8')).version
+  assert.equal(srv.versao_painel, doRepo, 'versão do painel = número do package.json')
+  assert.match(srv.commit_painel, /^[0-9a-f]{7,}$/, 'o commit continua disponível (aparece ao passar o mouse)')
+  // sem package.json válido: cai para o commit (nunca vazio)
+  writeFileSync(join(dir, 'package.json'), '{}')
+  pedir({ acao: 'quadrante', instancia: 'prefichas-versao', habilitar: false })
+  assert.notEqual(JSON.parse(readFileSync(join(D.dados, 'estado/instancias.json'), 'utf8')).instancias.find((i) => i.pasta === 'prefichas-versao').versao, '2.38.0')
+})
