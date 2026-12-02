@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 2.37.1 — WhatsApp: mostrar o erro em vez de esconder a seção
+
+- Com o WhatsApp ligado pelo painel central, mas o serviço de WhatsApp da VM sem responder, a seção **Configurações → WhatsApp do acampamento** sumia da tela. Agora ela aparece com o aviso do problema e o botão **Tentar de novo**.
+
 ## 2.37.0 — Posição na fila por núcleo no painel
 
 - A coluna **Pos.** da Pré Ficha - Espera (e a posição no detalhe e na ficha impressa) passa a contar **dentro do núcleo da pessoa**, por modalidade: cada coordenador vê a ordem da sua própria lista (1º, 2º… do núcleo). Quem não tem núcleo (cidade que nenhum núcleo atende) continua com a posição no acampamento todo. Ficha atendida por dois núcleos conta no de menor número.
