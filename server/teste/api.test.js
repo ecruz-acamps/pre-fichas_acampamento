@@ -18,7 +18,7 @@ import { gerarHash } from '../senha.js'
 import { modalidadesCompativeis } from '../../shared/util.js'
 import { limparJpeg } from '../foto.js'
 import { escutarMudancas } from '../avisos.js'
-import { enfileirarStatus, iniciarFilaWhatsapp, foneWhatsapp, clienteWhatsapp } from '../whatsapp.js'
+import { enfileirarStatus, iniciarFilaWhatsapp, foneWhatsapp, clienteWhatsapp, verificarMarcos, marcoDe } from '../whatsapp.js'
 import { aplicar, casarTribo, decodificar, desfazer, lerCsv, lerEdicao, lerPlanilha, mapearLinha, planejar, relatorios } from '../importacao.js'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { generateKeyPairSync, createSign, randomUUID } from 'node:crypto'
@@ -3075,6 +3075,39 @@ describe('API', { skip: pular }, () => {
       assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/desconectar')).statusCode, 200)
       assert.equal(evo.inst['prefichas-padre-pio'].state, 'close')
       await ligarOpcao({ whatsappStatus: false, whatsappLimiteDia: 150 })
+    })
+
+    test('posição na fila por MARCOS: só avisa ao chegar a um marco novo (nunca a cada posição); ligar não dispara nada; fim da fila recalcula sem aviso', async () => {
+      assert.equal(marcoDe(49, [50, 20, 10, 5]), 50); assert.equal(marcoDe(51, [50, 20]), 100000); assert.equal(marcoDe(5, [50, 20, 10, 5]), 5)
+      await pool.query(`update pre_fichas set status = 'desistiu' where modalidade = 'senior' and status in ('aguardando', 'em_contato')`)
+      await pool.query('delete from whatsapp_fila')
+      const nomes = ['Ana Marco', 'Beto Marco', 'Caio Marco', 'Dora Marco', 'Edu Marco']
+      for (const [k, nome] of nomes.entries()) {
+        const r = await enviar({ nome_completo: nome, data_nascimento: '1980-01-01', estado_civil: 'casado', modalidade: 'senior', telefone: `(48) 9777${k}-000${k}`, email: `marco${k}@x.com` })
+        assert.equal(r.statusCode, 201, r.body)
+      }
+      const ids = Object.fromEntries(await Promise.all(nomes.map(async (n) => [n.split(' ')[0], await idPorNome(n)])))
+      const fila = async () => (await pool.query(`select texto from whatsapp_fila where motivo = 'posicao' order by id`)).rows.map((r) => r.texto)
+      assert.equal(await verificarMarcos(pool, { config: wapp.config }), 0, 'desligado: nada')
+      await ligarOpcao({ whatsappPosicao: true, whatsappMarcos: [3, 1] })
+      assert.equal(await verificarMarcos(pool, { config: wapp.config }), 0, 'ao ligar, só anota o marco de cada um (ninguém recebe)')
+      assert.equal((await pool.query('select marco_fila_avisado m from pre_fichas where id = $1', [ids.Ana])).rows[0].m, 1)
+      // a Ana sai da fila: o Beto vira 1º (marco 1), a Dora vira 3º (marco 3); o Caio (2º) continua no marco 3: sem aviso
+      await req('equipe', 'PATCH', `/api/admin/pre-fichas/${ids.Ana}`, { status: 'confirmado' })
+      assert.equal(await verificarMarcos(pool, { config: wapp.config }), 2)
+      const textos = await fila()
+      assert.equal(textos.length, 2)
+      assert.ok(textos.some((t) => /^Olá, Beto! Sua posição na fila do .+ \(Sênior\) agora é \*1º\*\./.test(t)), textos.join(' | '))
+      assert.ok(textos.some((t) => /^Olá, Dora! .* agora é \*3º\*\./.test(t)), textos.join(' | '))
+      assert.ok(!textos.some((t) => /Caio|Edu/.test(t)), 'quem não cruzou marco não recebe')
+      assert.equal(await verificarMarcos(pool, { config: wapp.config }), 0, 'não repete')
+      // o Beto vai para o fim da fila: o marco sobe, só é anotado (sem mensagem)
+      await pool.query('update pre_fichas set entrada_fila_em = now() where id = $1', [ids.Beto])
+      assert.equal(await verificarMarcos(pool, { config: wapp.config }), 2, 'o Caio virou 1º e o Edu virou 3º; a Dora (2º) segue no marco 3')
+      const novos = (await fila()).slice(-2).join(' | ')
+      assert.match(novos, /Olá, Caio! .* agora é \*1º\*/); assert.match(novos, /Olá, Edu! .* agora é \*3º\*/); assert.doesNotMatch(novos, /Beto|Dora/)
+      assert.equal((await pool.query('select marco_fila_avisado m from pre_fichas where id = $1', [ids.Beto])).rows[0].m, 100000)
+      await ligarOpcao({ whatsappPosicao: false, whatsappMarcos: [50, 20, 10, 5] })
     })
   })
 

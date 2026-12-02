@@ -87,6 +87,14 @@ export default function WhatsappAcampamento({ m, setM, erros = {} }) {
         <input type="checkbox" checked={m.whatsappStatus === true} onChange={(e) => setM({ ...m, whatsappStatus: e.target.checked })} />
         <span>Mandar mensagem no WhatsApp quando a situação da pré-ficha mudar para <strong>em contato</strong> ou <strong>confirmado</strong> (ex.: "Olá, Maria! Há uma novidade na sua pré-ficha do {'{acampamento}'}: sua situação agora é *Em contato*."). Salve as configurações para valer.</span>
       </label>
+      <label className="check">
+        <input type="checkbox" checked={m.whatsappPosicao === true} onChange={(e) => setM({ ...m, whatsappPosicao: e.target.checked })} />
+        <span>Avisar a <strong>posição na fila</strong> quando a pessoa chegar a um destes marcos (ex.: "Sua posição na fila agora é *20º*"). Só nos marcos, nunca a cada posição. Ao ligar, ninguém recebe de imediato: o aviso vem quando cada pessoa chegar ao próximo marco.</span>
+      </label>
+      <label>Marcos da fila (separados por vírgula)
+        <input value={(m.whatsappMarcos ?? []).join(', ')} onChange={(e) => setM({ ...m, whatsappMarcos: e.target.value.split(/[,;\s]+/).filter(Boolean).map(Number) })} placeholder="50, 20, 10, 5" style={{ maxWidth: 240 }} />
+        {erros.whatsappMarcos && <small className="erro">{erros.whatsappMarcos}</small>}
+      </label>
       <label>Máximo de mensagens por dia
         <input type="number" min="1" max="1000" value={m.whatsappLimiteDia ?? 150} onChange={(e) => setM({ ...m, whatsappLimiteDia: Number(e.target.value) })} style={{ maxWidth: 120 }} />
         {erros.whatsappLimiteDia && <small className="erro">{erros.whatsappLimiteDia}</small>}
