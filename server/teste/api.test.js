@@ -2443,6 +2443,36 @@ describe('API', { skip: pular }, () => {
       assert.equal(part.rowCount, 2); assert.ok(part.rows.every((x) => x.numero === 16 && x.modalidade === 'senior'))
     })
 
+    test('pendências da importação: a quarentena fica guardada; corrigir e importar entra no mesmo lote; descartar exige motivo; conferir', async () => {
+      const pend = (await req('admin', 'GET', '/api/admin/importacao/pendencias')).json().filter((x) => x.lote === 'teste-importacao-1')
+      assert.equal((await req('equipe', 'GET', '/api/admin/importacao/pendencias')).statusCode, 403, 'só administrador')
+      const eva = pend.find((x) => x.nome === 'Eva Errada'), fabio = pend.find((x) => x.nome === 'Fabio Repetido')
+      assert.deepEqual([eva.tipo, eva.situacao, fabio.tipo], ['quarentena', 'pendente', 'quarentena'])
+      // ficha importada com aviso (nome de uma palavra só) vai para "conferir"
+      await aplicar(pool, await planejar(pool, lerCsv(csv([linha({ Nome: 'Gabi', CPF: cpfDe('200000077'), 'Data da Pré-Ficha': '01/01/2025' })])).registros, { hoje: HOJE }), { lote: 'teste-conferir' })
+      const conf = (await req('admin', 'GET', '/api/admin/importacao/pendencias')).json().find((x) => x.lote === 'teste-conferir')
+      assert.deepEqual([conf.tipo, conf.nome], ['conferir', 'Gabi']); assert.match(conf.motivo, /uma palavra só/)
+      const det = (await req('admin', 'GET', `/api/admin/importacao/pendencias/${eva.id}`)).json()
+      assert.equal(det.valores['data de nascimento'], '15/03/2062')
+      // correção ainda errada: diz o motivo e guarda o que foi digitado
+      const ruim = await req('admin', 'POST', `/api/admin/importacao/pendencias/${eva.id}/importar`, { valores: { 'data de nascimento': '15/03/2063' } })
+      assert.equal(ruim.statusCode, 400); assert.match(ruim.json().mensagem, /Ainda não dá para importar: Data de nascimento no futuro/)
+      // correção certa: entra no lote original, com a data da pré-ficha da planilha
+      const ok = await req('admin', 'POST', `/api/admin/importacao/pendencias/${eva.id}/importar`, { valores: { 'data de nascimento': '15/03/1962', 'campo-qualquer': 'x' } })
+      assert.equal(ok.statusCode, 200, ok.body)
+      const { rows: [f] } = await pool.query('select nome_completo, importada_lote, data_nascimento::text from pre_fichas where id = $1', [ok.json().preFichaId])
+      assert.deepEqual(f, { nome_completo: 'Eva Errada', importada_lote: 'teste-importacao-1', data_nascimento: '1962-03-15' })
+      assert.equal((await req('admin', 'POST', `/api/admin/importacao/pendencias/${eva.id}/importar`, { valores: {} })).statusCode, 404, 'já resolvida')
+      // CPF repetido (o da Bruna já está no sistema): avisa para descartar
+      assert.equal((await req('admin', 'POST', `/api/admin/importacao/pendencias/${fabio.id}/importar`, { valores: {} })).statusCode, 409)
+      assert.equal((await req('admin', 'POST', `/api/admin/importacao/pendencias/${fabio.id}/resolver`, { acao: 'descartar', observacao: '' })).statusCode, 400)
+      assert.equal((await req('admin', 'POST', `/api/admin/importacao/pendencias/${fabio.id}/resolver`, { acao: 'descartar', observacao: 'mesma pessoa que a Bruna' })).statusCode, 200)
+      assert.equal((await req('admin', 'POST', `/api/admin/importacao/pendencias/${conf.id}/resolver`, { acao: 'conferida' })).statusCode, 200)
+      const depois = (await req('admin', 'GET', '/api/admin/importacao/pendencias')).json()
+      assert.deepEqual([eva.id, fabio.id, conf.id].map((id) => depois.find((x) => x.id === id).situacao), ['importada', 'descartada', 'conferida'])
+      assert.equal((await req('admin', 'POST', `/api/admin/importacao/pendencias/${fabio.id}/resolver`, { acao: 'reabrir' })).statusCode, 200)
+      assert.equal((await req('admin', 'GET', '/api/admin/importacao/pendencias')).json().find((x) => x.id === fabio.id).situacao, 'pendente')
+    })
     test('o banco só aceita a data original (e os campos vazios) em importação autorizada; quem se inscreve agora continua com tudo obrigatório', async () => {
       const base = `insert into pre_fichas (created_at, nome_completo, data_nascimento, estado_civil, sexo, telefone, religiao, batizado, primeira_eucaristia, crismado,
         participa_pastoral, email, cep, cidade, uf, como_conheceu, motivo, modalidade, possui_vicio, termos_aceitos, importada_lote)
@@ -2518,7 +2548,8 @@ describe('API', { skip: pular }, () => {
       assert.deepEqual(await desfazer(pool, 'teste-importacao-2', { forcar: true }), { fichas: 1, edicoes: 0 })
       assert.equal((await pool.query(`select count(*)::int n from pre_fichas where nome_completo = 'Gabi Nova'`)).rows[0].n, 0)
       const r = await desfazer(pool, 'teste-importacao-1')
-      assert.deepEqual(r, { fichas: 4, edicoes: 1 })
+      assert.deepEqual(r, { fichas: 5, edicoes: 1 }, 'inclui a pendência corrigida e importada no mesmo lote')
+      assert.equal((await pool.query(`select count(*)::int n from importacao_pendencias where lote = 'teste-importacao-1'`)).rows[0].n, 0, 'as pendências do lote somem junto')
       assert.equal((await pool.query(`select count(*)::int n from acampamentos where numero = 16 and modalidade = 'senior'`)).rows[0].n, 0, 'a edição criada pela importação some')
       await assert.rejects(desfazer(pool, 'nao-existe'), /não encontrado/)
     })

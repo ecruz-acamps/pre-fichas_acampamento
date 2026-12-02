@@ -611,3 +611,25 @@ a.botao-secundario { text-decoration: none; display: inline-block; }
 /* WhatsApp do acampamento */
 .whatsapp-qr { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .whatsapp-qr img { background: #fff; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
+
+/* ---------- pendências da importação ---------- */
+.pendencias-abas { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+.pendencias-abas .contador { background: var(--cor-clara); color: var(--cor); border-radius: 999px; padding: 0 8px; font-size: 0.8rem; margin-left: 4px; }
+.pendencias-busca { width: 100%; max-width: 420px; margin-bottom: 10px; }
+.pendencias-tabela td { vertical-align: top; }
+.pendencias-tabela .num { color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.pendencias-tabela .motivo { max-width: 520px; font-size: 0.88rem; }
+.pendencias-tabela .pend-acoes { width: 1%; }
+.pendencias-tabela .pend-acoes > div { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.pendencias-tabela tr.aberta td { background: var(--cor-clara); }
+.pendencia-form-linha td { background: var(--fundo-linha); }
+.pendencia-form .grade-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.pendencia-form .grade-campos label { display: grid; gap: 4px; font-size: 0.82rem; color: var(--texto-suave); }
+.pendencia-form .grade-campos .largo { grid-column: 1 / -1; }
+.pendencia-form .botoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.pendencia-form .descartar { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pendencia-form .descartar input { min-width: 260px; }
+.botao-principal.pequeno, .botao-secundario.pequeno { padding: 4px 12px; font-size: 0.85rem; }
+.situacao-importada, .situacao-conferida { background: var(--ok-fundo); color: var(--ok); }
+.situacao-descartada { background: #eee; color: #555; }
+.tabela-rolavel { overflow-x: auto; }
