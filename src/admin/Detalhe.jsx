@@ -115,13 +115,17 @@ export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], pos
   async function executarAcao(e) {
     e.preventDefault()
     setErroAcao('')
-    if (!texto.trim()) return setErroAcao(acao === 'recusa' ? 'Escreva um comentário sobre a recusa.' : 'Informe o motivo.')
+    if (!texto.trim()) return setErroAcao(acao === 'recusa' ? 'Escreva um comentário sobre a recusa.' : acao === 'retirar' ? 'Escreva a justificativa.' : 'Informe o motivo.')
+    if (acao === 'retirar' && texto.trim().length < 10) return setErroAcao('Escreva a justificativa com mais detalhes (pelo menos 10 caracteres).')
     if (acao === 'fim' && !confirm(`Mover ${f.nome_completo} para o fim da fila? A ação fica registrada e não pode ser desfeita.`)) return
+    if (acao === 'retirar' && !confirm(`Retirar ${f.nome_completo} da fila? A pessoa sai da fila e a justificativa fica registrada no histórico.`)) return
     setEnviandoAcao(true)
     try {
       const r = acao === 'recusa'
         ? await api.post(`/api/admin/pre-fichas/${f.id}/recusa`, { comentario: texto })
-        : await api.post(`/api/admin/pre-fichas/${f.id}/fim-da-fila`, { motivo: texto })
+        : acao === 'retirar'
+          ? await api.post(`/api/admin/pre-fichas/${f.id}/retirar`, { justificativa: texto })
+          : await api.post(`/api/admin/pre-fichas/${f.id}/fim-da-fila`, { motivo: texto })
       setAcao(null); setTexto('')
       onFilaAlterada(r.ficha)
     } catch (err) {
@@ -178,19 +182,23 @@ export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], pos
                 {f.recusas_seguidas ?? 0}{limite > 0 ? ` de ${limite}` : ''}
               </Item>
             </dl>
-            {f.status !== 'participou' && !acao && !somenteLeitura && (
+            {!['participou', 'retirado'].includes(f.status) && !acao && !somenteLeitura && (
               <div className="acoes-linha">
                 <button className="botao-secundario" onClick={() => { setAcao('recusa'); setTexto(''); setErroAcao('') }}>Registrar recusa</button>
                 <button className="link perigo" onClick={() => { setAcao('fim'); setTexto(''); setErroAcao('') }}>Mover para o fim da fila…</button>
+                <button className="link perigo" onClick={() => { setAcao('retirar'); setTexto(''); setErroAcao('') }}>Retirar da fila…</button>
               </div>
             )}
+            {f.status === 'retirado' && <p className="alerta-aviso">Retirada da fila. A justificativa está no histórico. Para voltar à fila, mude o status para "Aguardando".</p>}
             {acao && (
               <form className="form-acao" onSubmit={executarAcao}>
                 <label htmlFor="acao-texto">
-                  {acao === 'recusa' ? 'A pessoa foi chamada e disse não. Comentário (obrigatório):' : 'Motivo para mover para o fim da fila (obrigatório):'}
+                  {acao === 'recusa' ? 'A pessoa foi chamada e disse não. Comentário (obrigatório):'
+                    : acao === 'retirar' ? 'Justificativa para retirar da fila (obrigatória):' : 'Motivo para mover para o fim da fila (obrigatório):'}
                 </label>
                 <textarea id="acao-texto" rows={2} maxLength={1000} value={texto} autoFocus onChange={(e) => setTexto(e.target.value)}
-                  placeholder={acao === 'recusa' ? 'Ex.: liguei em 01/11, não pode por causa do trabalho' : 'Ex.: pediu para adiar a participação'} />
+                  placeholder={acao === 'recusa' ? 'Ex.: liguei em 01/11, não pode por causa do trabalho'
+                    : acao === 'retirar' ? 'Ex.: já fez o Juvenil em Curitiba (PR) em 2023, confirmado com a coordenação de lá' : 'Ex.: pediu para adiar a participação'} />
                 {acao === 'recusa' && (
                   <p className={proximaMove ? 'alerta-aviso' : 'dica'}>
                     {proximaMove
@@ -199,10 +207,11 @@ export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], pos
                   </p>
                 )}
                 {acao === 'fim' && <p className="alerta-aviso">A data na fila passa a ser agora. A inscrição original continua registrada.</p>}
+                {acao === 'retirar' && <p className="alerta-aviso">A pessoa sai da fila (status "Retirado da fila"). Use, por exemplo, quando souber que ela já fez algum acampamento em outro lugar do Brasil.</p>}
                 {erroAcao && <div className="alerta-erro">{erroAcao}</div>}
                 <div className="acoes-linha">
                   <button className="botao-principal pequeno" disabled={enviandoAcao}>
-                    {enviandoAcao ? 'Registrando…' : acao === 'recusa' ? 'Registrar recusa' : 'Mover para o fim'}
+                    {enviandoAcao ? 'Registrando…' : acao === 'recusa' ? 'Registrar recusa' : acao === 'retirar' ? 'Retirar da fila' : 'Mover para o fim'}
                   </button>
                   <button type="button" className="link" onClick={() => setAcao(null)}>cancelar</button>
                 </div>
@@ -223,7 +232,7 @@ export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], pos
             <div className="campo">
               <label htmlFor="det-status">Status</label>
               <select id="det-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {STATUS.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
+                {STATUS.filter((s) => s.valor !== 'retirado' || f.status === 'retirado').map((s) => <option key={s.valor} value={s.valor} disabled={s.valor === 'retirado'}>{s.rotulo}</option>)}
               </select>
             </div>
             <div className="campo">

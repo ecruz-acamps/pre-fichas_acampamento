@@ -156,6 +156,8 @@ Feche com o **×** ou com a tecla **Esc**.
 A **inscrição original nunca muda**; a data "na fila desde" passa a ser a do momento da mudança.
 Tudo fica no histórico e na auditoria.
 
+
+**Retirar da fila** (botão **"Retirar da fila…"** na ficha): para quem não deve mais esperar, por exemplo quando o coordenador sabe que a pessoa **já fez algum acampamento em outro lugar do Brasil**. A **justificativa é obrigatória** e fica no histórico e na Auditoria. A pessoa fica com o status **"Retirado da fila"**, vê esse aviso na área dela e não consegue se inscrever de novo. Para devolver à fila, mude o status para **Aguardando**. O coordenador de núcleo só retira fichas do seu núcleo.
 ---
 
 ## 7. Imprimir a pré-ficha

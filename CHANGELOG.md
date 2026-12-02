@@ -3,6 +3,11 @@
 ## 2.38.1 — Painel central mostra o número da versão
 
 - O painel central mostrava a versão como um código interno (ex.: `6a2d1a3`, o commit). Agora mostra o **número da versão** (ex.: **2.38.1**) em três lugares: no topo ("versão do painel"), na coluna **Versão** de cada acampamento e na mensagem "Painel central atualizado para a versão …". O código do commit continua disponível ao passar o mouse sobre o número.
+## 2.38.0 — Retirar da fila (com justificativa)
+
+- Na ficha (Pré Ficha - Espera → clique na pessoa), novo botão **"Retirar da fila…"**, ao lado de "Mover para o fim da fila". Serve, por exemplo, quando o coordenador sabe que a pessoa **já fez algum acampamento em outro lugar do Brasil**. A **justificativa é obrigatória** (pelo menos 10 caracteres) e fica no **histórico da ficha** e na **Auditoria**.
+- A pessoa passa ao status **"Retirado da fila"** e sai da fila. O coordenador de núcleo só retira fichas do seu núcleo; equipe e administrador, qualquer uma. O status "Retirado da fila" não pode ser escolhido no seletor comum (só pelo botão, com justificativa).
+- O participante vê, na área dele, que a pré-ficha foi retirada pela coordenação, e **não consegue se inscrever de novo** (nem com outra conta com o mesmo CPF ou o mesmo nome e data de nascimento). Para devolver à fila, a coordenação muda o status para "Aguardando" (fica no histórico).
 
 ## 2.37.2 — WhatsApp: instância criada ao ligar
 
