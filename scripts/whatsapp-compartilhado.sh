@@ -132,7 +132,8 @@ ligar)
   garantir_servico
   tok="$(env_de "$i" WHATSAPP_TOKEN)"
   [[ "$tok" =~ ^[a-f0-9]{64}$ ]] || tok="$(aleatorio)"
-  existe="$(evo GET "/instance/fetchInstances?instanceName=$i" 2>/dev/null | jq -r 'if type == "array" then length else 1 end' 2>/dev/null || echo 0)"
+  # existe só se a Evolution responder com sucesso E com a instância na lista (inexistente = 404 "not found")
+  existe=0; r="$(evo GET "/instance/fetchInstances?instanceName=$i" 2>/dev/null)" && existe="$(printf '%s' "$r" | jq -r 'if type == "array" then length else 0 end' 2>/dev/null || echo 0)"
   if [ "${existe:-0}" = 0 ]; then
     evo POST /instance/create "$(jq -nc --arg n "$i" --arg t "$tok" '{instanceName:$n, token:$t, integration:"WHATSAPP-BAILEYS", qrcode:false}')" >/dev/null \
       || erro "A Evolution recusou criar a instância de $i (HTTP $EVO_CODIGO)."
