@@ -17,7 +17,9 @@ export default function WhatsappAcampamento({ m, setM, erros = {} }) {
   const [ocupado, setOcupado] = useState(false)
   const [telefone, setTelefone] = useState('')
   const vigia = useRef(null)
-  const carregar = () => api.get('/api/admin/whatsapp').then((r) => { setInfo(r); return r }).catch((e) => { setErro(e.dados?.mensagem || ''); return null })
+  const [falhaLeitura, setFalhaLeitura] = useState('')
+  const carregar = () => api.get('/api/admin/whatsapp').then((r) => { setInfo(r); setFalhaLeitura(''); return r })
+    .catch((e) => { setFalhaLeitura(e.dados?.mensagem || 'Não foi possível consultar o WhatsApp do acampamento.'); return null })
   useEffect(() => { carregar(); return () => clearInterval(vigia.current) }, [])
 
   async function conectar() {
@@ -48,6 +50,17 @@ export default function WhatsappAcampamento({ m, setM, erros = {} }) {
     try { setAviso((await api.post('/api/admin/whatsapp/teste', { telefone })).mensagem); await carregar() } catch (e) { setErro(e.dados?.mensagem || 'Não foi possível enviar o teste.') } finally { setOcupado(false) }
   }
 
+  // ligado pelo painel central, mas o serviço da VM não respondeu: mostra o erro em vez de esconder a seção
+  if (!info && falhaLeitura) {
+    return (
+      <section>
+        <h2>WhatsApp do acampamento</h2>
+        <div className="alerta-erro">{falhaLeitura}</div>
+        <p className="dica">O WhatsApp está ligado para este acampamento, mas o serviço de WhatsApp da VM não respondeu. Peça ao administrador da VM para conferir (painel central → Instâncias → WhatsApp) e tente de novo.</p>
+        <button type="button" className="botao-secundario" onClick={carregar}>Tentar de novo</button>
+      </section>
+    )
+  }
   if (!info || info.disponivel === false) return null
   const conectado = info.estado === 'open'
   return (
