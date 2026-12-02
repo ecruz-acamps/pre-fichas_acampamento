@@ -106,7 +106,7 @@ A aba **Pré Ficha - Espera** (antes chamada "Fila") mostra quem está aguardand
 
 | Coluna | Significado |
 |---|---|
-| **Pos.** | Posição na fila **da modalidade** |
+| **Pos.** | Posição na fila **dentro do núcleo da pessoa**, por modalidade (1º, 2º… do núcleo). Sem núcleo: posição no acampamento todo |
 | **Na fila desde** | Data que define a posição (muda só se a pessoa foi para o fim da fila) |
 | **Nome** | Com selos: 🔑 tem conta · **possível duplicado** (mesmo e-mail/telefone) · ★ preferência · nº de recusas |
 | **Status** | Pode ser trocado direto na lista |

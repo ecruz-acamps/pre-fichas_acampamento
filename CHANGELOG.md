@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 2.37.0 — Posição na fila por núcleo no painel
+
+- A coluna **Pos.** da Pré Ficha - Espera (e a posição no detalhe e na ficha impressa) passa a contar **dentro do núcleo da pessoa**, por modalidade: cada coordenador vê a ordem da sua própria lista (1º, 2º… do núcleo). Quem não tem núcleo (cidade que nenhum núcleo atende) continua com a posição no acampamento todo. Ficha atendida por dois núcleos conta no de menor número.
+- A posição mostrada ao participante e a mensagem do WhatsApp continuam com a posição no acampamento todo.
 ## 2.36.0 — WhatsApp: posição na fila por marcos
 
 - **Configurações → WhatsApp do acampamento → "Avisar a posição na fila"** (desligado por padrão) e **Marcos da fila** (padrão 50, 20, 10, 5): a pessoa recebe "Olá, Maria! Sua posição na fila do … (Sênior) agora é *20º*." **só quando chega a um marco**, nunca a cada posição (quem passa de 50 para 49 não recebe nada).
