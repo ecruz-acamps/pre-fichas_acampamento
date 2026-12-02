@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 2.37.0 — Posição na fila por núcleo no painel
+
+- A coluna **Pos.** da Pré Ficha - Espera (e a posição no detalhe e na ficha impressa) passa a contar **dentro do núcleo da pessoa**, por modalidade: cada coordenador vê a ordem da sua própria lista (1º, 2º… do núcleo). Quem não tem núcleo (cidade que nenhum núcleo atende) continua com a posição no acampamento todo. Ficha atendida por dois núcleos conta no de menor número.
+- A posição mostrada ao participante e a mensagem do WhatsApp continuam com a posição no acampamento todo.
+
 ## 2.35.0 — WhatsApp de cada acampamento (autohospedado)
 
 - **Um número de WhatsApp por acampamento:** os campistas do Padre Pio recebem do número do Padre Pio, os da Santa Albertina do número da Santa Albertina. Base: **Evolution API v2.3.8** (código aberto) rodando **na própria VM**, uma instância por acampamento.

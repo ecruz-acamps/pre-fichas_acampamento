@@ -68,3 +68,17 @@ test('filtro de sexo: masculino/feminino, com contagem, e quem não informou fic
   const so = { sexo: { tipo: 'lista', permitidos: new Set(['feminino']) } }
   assert.deepEqual(aplicarFiltros(l, colunas, so).map((x) => x.id), [l[1].id, l[2].id])
 })
+
+// ---- Posição na fila do painel: por modalidade E núcleo; sem núcleo = acampamento todo
+import { calcularPosicoes } from '../../src/admin/posicoes.js'
+test('posição no painel conta dentro do núcleo (por modalidade); sem núcleo fica com a posição geral; quem saiu da fila não conta', () => {
+  const L = (id, modalidade, nucleos, status = 'aguardando') => ({ id, modalidade, nucleos, status })
+  const p = calcularPosicoes([
+    L(1, 'juvenil', [10]), L(2, 'juvenil', [20]), L(3, 'juvenil', [10]), L(4, 'juvenil', [], 'aguardando'),
+    L(5, 'juvenil', [10], 'confirmado'), L(6, 'juvenil', [20], 'em_contato'), L(7, 'senior', [10]), L(8, 'juvenil', [20, 10]),
+  ])
+  assert.deepEqual([...p.entries()], [[1, 1], [2, 1], [3, 2], [4, 4], [6, 2], [7, 1], [8, 3]])
+  // 1 e 3: 1º e 2º do núcleo 10; 2 e 6: 1º e 2º do núcleo 20; 4 sem núcleo: 4º no geral do Juvenil;
+  // 5 confirmado não conta; 7 é Sênior (conta separado); 8 em dois núcleos conta no de menor id (10) → 3º
+  assert.equal(calcularPosicoes([L(1, 'juvenil', undefined)]).get(1), 1, 'linha sem o campo núcleos = geral')
+})

@@ -8,17 +8,9 @@ import { exportarCsv } from './csv.js'
 import FiltroColuna, { Funil } from './FiltroColuna.jsx'
 import { aplicarFiltros, colador, criarColunas, filtroAtivo, ordenarPorColuna, valoresDaColuna } from './filtroColunas.js'
 
-/** Posição na fila: por modalidade, ordem de chegada, contando só quem ainda está na fila. */
-export function calcularPosicoes(linhas) {
-  const contador = {}
-  const posicoes = new Map()
-  for (const l of linhas) {
-    if (!STATUS_NA_FILA.includes(l.status)) continue
-    contador[l.modalidade] = (contador[l.modalidade] || 0) + 1
-    posicoes.set(l.id, contador[l.modalidade])
-  }
-  return posicoes
-}
+// Posição na fila do painel: por modalidade e por núcleo (ver posicoes.js)
+export { calcularPosicoes } from './posicoes.js'
+import { calcularPosicoes } from './posicoes.js'
 
 /** Marca fichas com o mesmo e-mail ou telefone (possível cadastro repetido). */
 function calcularDuplicados(linhas) {
@@ -300,7 +292,7 @@ export default function Fila({ usuario, marca, nucleos }) {
               {colunas.map((c) => {
                 const ativo = filtroAtivo(filtrosCol[c.id])
                 const ord = ordemCol?.id === c.id ? ordemCol.dir : 0
-                const dicas = { pos: 'Posição na fila da modalidade', desde: 'Data que define a posição. Muda quando a pessoa vai para o fim da fila.' }
+                const dicas = { pos: 'Posição na fila dentro do núcleo da pessoa, por modalidade (sem núcleo: no acampamento todo)', desde: 'Data que define a posição. Muda quando a pessoa vai para o fim da fila.' }
                 return (
                   <th key={c.id} title={dicas[c.id]} aria-sort={ord === 1 ? 'ascending' : ord === -1 ? 'descending' : 'none'} className={ativo ? 'col-filtrada' : ''}>
                     <span className="th-conteudo">
