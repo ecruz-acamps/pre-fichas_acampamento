@@ -47,7 +47,8 @@ const servidor = createServer((req, res) => {
     }
     const nome = decodeURIComponent(partes[2] ?? u.searchParams.get('instanceName') ?? '')
     const i = evo.inst.get(nome)
-    if (u.pathname === '/instance/fetchInstances') { if (chave !== mestra()) return json(401, {}); return json(200, i ? [{ name: nome }] : []) }
+    // como a real: instância inexistente = 404 com um objeto de erro (não uma lista vazia)
+    if (u.pathname === '/instance/fetchInstances') { if (chave !== mestra()) return json(401, {}); return i ? json(200, [{ name: nome }]) : json(404, { status: 404, error: 'Not Found', response: { message: [`Instance "${nome}" not found`] } }) }
     if (!i) return json(404, { error: 'not found' })
     if (chave !== mestra() && chave !== i.token) return json(401, { error: 'Unauthorized' })
     if (u.pathname.startsWith('/instance/connectionState/')) return json(200, { instance: { instanceName: nome, state: i.state } })

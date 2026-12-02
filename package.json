@@ -1,7 +1,7 @@
 {
   "name": "pre-fichas-acampamento",
   "private": true,
-  "version": "2.37.1",
+  "version": "2.37.2",
   "type": "module",
   "engines": {
     "node": ">=22"

@@ -8,7 +8,12 @@ export default async function rotasWhatsapp(app) {
   const soAdmin = () => ({ onRequest: [app.exigirLogin, app.exigirAdmin], config: { rateLimit: { max: 60, timeWindow: '1 minute' } } })
   const cliente = clienteWhatsapp(config.whatsapp, app.fetchWhatsapp ? { fetch: app.fetchWhatsapp } : {})
   const indisponivel = (reply) => reply.code(409).send({ mensagem: 'O WhatsApp não está ligado para este acampamento. Peça ao administrador da VM (painel central → Instâncias → WhatsApp).' })
-  const falhou = (reply, e) => { app.log.warn({ status: e?.status }, 'WhatsApp: Evolution não respondeu'); return reply.code(502).send({ mensagem: 'O serviço de WhatsApp da VM não respondeu. Tente de novo em instantes.' }) }
+  // 503 (e não 502): a Cloudflare troca as respostas 502 pela página de erro dela, e a mensagem se perderia
+  const falhou = (reply, e) => {
+    app.log.warn({ status: e?.status }, 'WhatsApp: Evolution não respondeu')
+    if (e?.status === 404 || e?.status === 401) return reply.code(503).send({ mensagem: 'A instância de WhatsApp deste acampamento não existe na VM (ou a chave não confere). No painel central, em Instâncias → WhatsApp, clique em "desligar" e depois em "ligar" de novo.' })
+    return reply.code(503).send({ mensagem: 'O serviço de WhatsApp da VM não respondeu. Tente de novo em instantes.' })
+  }
 
   app.get('/api/admin/whatsapp', soAdmin(), async (req, reply) => {
     if (!cliente) return { disponivel: false }
@@ -27,7 +32,7 @@ export default async function rotasWhatsapp(app) {
     try {
       const r = await cliente.conectar()
       // só aceita imagem PNG/JPEG em base64 (vai direto para um <img>)
-      if (r.qr && !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(r.qr)) return reply.code(502).send({ mensagem: 'Resposta inesperada do serviço de WhatsApp.' })
+      if (r.qr && !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(r.qr)) return reply.code(503).send({ mensagem: 'Resposta inesperada do serviço de WhatsApp.' })
       return r
     } catch (e) { return falhou(reply, e) }
   })

@@ -3021,7 +3021,7 @@ describe('API', { skip: pular }, () => {
       const c = (await pedirW(wapp, 'POST', '/api/admin/whatsapp/conectar')).json()
       assert.match(c.qr, /^data:image\/png;base64,/)
       evo.qrRuim = true
-      assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/conectar')).statusCode, 502, 'resposta que não é imagem é recusada')
+      assert.equal((await pedirW(wapp, 'POST', '/api/admin/whatsapp/conectar')).statusCode, 503, 'resposta que não é imagem é recusada')
       evo.qrRuim = false
       evo.inst['prefichas-padre-pio'].state = 'open'
       const g = (await pedirW(wapp, 'GET', '/api/admin/whatsapp')).json()
