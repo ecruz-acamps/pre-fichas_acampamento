@@ -16,6 +16,7 @@ import rotasPublicas from './rotas/publico.js'
 import rotasAuth from './rotas/auth.js'
 import rotasModalidades from './rotas/modalidades.js'
 import rotasWhatsapp from './rotas/whatsapp.js'
+import rotasConversas from './rotas/conversas.js'
 import { carregarModalidades } from './modalidades.js'
 import rotasSso from './rotas/sso.js'
 import rotasFila from './rotas/fila.js'
@@ -128,6 +129,7 @@ export async function construirApp({ pool, config, logger = true, chavesLicenca 
   await app.register(rotasAuth)
   await app.register(rotasModalidades)
   await app.register(rotasWhatsapp)
+  await app.register(rotasConversas)
   await app.register(rotasSso)
   await app.register(rotasFila)
   await app.register(rotasUsuarios)

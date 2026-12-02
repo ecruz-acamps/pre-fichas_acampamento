@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 2.39.0 — Conversas pelo WhatsApp (opcional)
+
+- Nova opção em **Configurações → WhatsApp do acampamento: "Conversas pelo WhatsApp"** (vem **desligada**). Desligada, nada muda: o painel não recebe nem guarda nenhuma mensagem e a tela nova não aparece.
+- Ligada, aparece a tela **Conversas**: as mensagens que chegam ao número do acampamento (texto, áudio, foto e documento) aparecem no painel, ligadas à pré-ficha pelo telefone (com ou sem o 9). A equipe responde por lá, e a resposta sai pela fila lenta do WhatsApp, com o nome de quem respondeu.
+- Quem vê: administrador e equipe veem todas; o **coordenador vê só as conversas das pré-fichas do seu núcleo** (a mesma regra das fichas). Mensagens de grupos e de quem não tem pré-ficha só aparecem para administrador e equipe.
+- Áudios, fotos e documentos ficam só no banco do acampamento e são **apagados sozinhos depois de 30 dias** (a mensagem fica, com o aviso "apagado").
+- Segurança: o endereço que a Evolution chama tem um segredo derivado da chave deste acampamento e só aceita a instância dele.
+- **Acampamentos que já estavam com o WhatsApp ligado:** no painel central, clique em **ligar** o WhatsApp de novo (uma vez) para o serviço de WhatsApp conseguir avisar o acampamento das mensagens recebidas.
+- Ajuste visual: as opções com caixa de seleção nas Configurações agora ficam uma por linha.
+
 ## 2.38.1 — Painel central mostra o número da versão
 
 - O painel central mostrava a versão como um código interno (ex.: `6a2d1a3`, o commit). Agora mostra o **número da versão** (ex.: **2.38.1**) em três lugares: no topo ("versão do painel"), na coluna **Versão** de cada acampamento e na mensagem "Painel central atualizado para a versão …". O código do commit continua disponível ao passar o mouse sobre o número.

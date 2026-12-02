@@ -12,6 +12,7 @@ const Nucleos = lazy(() => import('./Nucleos.jsx')) // carregada só quando abri
 const Usuarios = lazy(() => import('./Usuarios.jsx')) // carregada só quando abrir a tela
 const Configuracoes = lazy(() => import('./Configuracoes.jsx')) // carregada só quando abrir a tela
 const Auditoria = lazy(() => import('./Auditoria.jsx')) // carregada só quando abrir a tela
+const Conversas = lazy(() => import('./Conversas.jsx')) // carregada só quando abrir a tela
 import Nomes from './Nomes.jsx'
 import ModalidadesAdmin from './ModalidadesAdmin.jsx'
 import AlterarSenha from './AlterarSenha.jsx'
@@ -25,6 +26,7 @@ const TELAS = [
   { id: 'campistas', rotulo: 'Campistas', papeis: ['admin', 'equipe', 'coordenador'] },
   { id: 'todos', rotulo: 'Todos', papeis: ['admin', 'equipe', 'coordenador'] },
   { id: 'revisar', rotulo: 'Revisar modalidade', papeis: ['admin', 'coordenador'] },
+  { id: 'conversas', rotulo: 'Conversas', papeis: ['admin', 'equipe', 'coordenador'], opcao: 'whatsappConversas' },
   { id: 'resumo', rotulo: 'Resumo por cidade', papeis: ['admin', 'equipe', 'coordenador'] },
   { id: 'acampamentos', rotulo: 'Acampamentos', papeis: ['admin', 'equipe'] },
   { id: 'auditoria', rotulo: 'Auditoria', papeis: ['admin', 'equipe', 'coordenador'] },
@@ -111,7 +113,7 @@ export default function App() {
     return <Ativacao marca={marca} usuario={usuario} onSair={sair} onAtivado={() => { setLicencaAtivada(true); setTela('fila') }} />
   }
 
-  const telas = TELAS.filter((t) => t.papeis.includes(usuario.papel))
+  const telas = TELAS.filter((t) => t.papeis.includes(usuario.papel) && (!t.opcao || marca?.[t.opcao] === true))
   const atual = telas.some((t) => t.id === tela) || tela === 'senha' ? tela : 'fila'
   const props = { usuario, marca, nucleos }
 
@@ -154,6 +156,7 @@ export default function App() {
         <Suspense fallback={<p className="carregando">Carregando…</p>}>
         {atual === 'acampamentos' && <Acampamentos {...props} />}
         {atual === 'auditoria' && <Auditoria {...props} />}
+        {atual === 'conversas' && <Conversas />}
         {atual === 'modalidades' && <ModalidadesAdmin />}
         {atual === 'nucleos' && <Nucleos {...props} onAlterar={recarregarNucleos} />}
         {atual === 'usuarios' && <Usuarios {...props} usuarioAtual={usuario} />}

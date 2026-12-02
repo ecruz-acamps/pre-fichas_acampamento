@@ -104,6 +104,10 @@ export default function WhatsappAcampamento({ m, setM, erros = {} }) {
         <input type="checkbox" checked={m.whatsappPosicao === true} onChange={(e) => setM({ ...m, whatsappPosicao: e.target.checked })} />
         <span>Avisar a <strong>posição na fila</strong> quando a pessoa chegar a um destes marcos (ex.: "Sua posição na fila agora é *20º*"). Só nos marcos, nunca a cada posição. Ao ligar, ninguém recebe de imediato: o aviso vem quando cada pessoa chegar ao próximo marco.</span>
       </label>
+      <label className="check">
+        <input type="checkbox" checked={m.whatsappConversas === true} onChange={(e) => setM({ ...m, whatsappConversas: e.target.checked })} />
+        <span><strong>Conversas pelo WhatsApp</strong>: receber as mensagens no painel (tela <strong>Conversas</strong>) e responder por lá. Cada coordenador vê só as conversas das pré-fichas do seu núcleo. Desligado, o painel não recebe nem guarda nenhuma mensagem.</span>
+      </label>
       <label>Marcos da fila (separados por vírgula)
         <input value={(m.whatsappMarcos ?? []).join(', ')} onChange={(e) => setM({ ...m, whatsappMarcos: e.target.value.split(/[,;\s]+/).filter(Boolean).map(Number) })} placeholder="50, 20, 10, 5" style={{ maxWidth: 240 }} />
         {erros.whatsappMarcos && <small className="erro">{erros.whatsappMarcos}</small>}

@@ -119,7 +119,9 @@ override() { # instância: liga a rede do WhatsApp só neste acampamento
 # Gerado pelo painel central (WhatsApp ligado). Não edite: "desligar" apaga este arquivo.
 services:
   app:
-    networks: [default, whatsapp]
+    networks:
+      default: {}
+      whatsapp: { aliases: [$1] }
 networks:
   whatsapp: { name: $REDE, external: true }
 YML
