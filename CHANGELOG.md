@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 2.38.1 — Painel central mostra o número da versão
+
+- O painel central mostrava a versão como um código interno (ex.: `6a2d1a3`, o commit). Agora mostra o **número da versão** (ex.: **2.38.1**) em três lugares: no topo ("versão do painel"), na coluna **Versão** de cada acampamento e na mensagem "Painel central atualizado para a versão …". O código do commit continua disponível ao passar o mouse sobre o número.
+
 ## 2.37.2 — WhatsApp: instância criada ao ligar
 
 - **Correção importante:** ao ligar o WhatsApp de um acampamento, a instância às vezes **não era criada** na Evolution. A Evolution responde 404 para instância inexistente, e o script entendia isso como "já existe". Agora ele só pula a criação se a instância estiver mesmo na lista. Quem já ligou: clique em **ligar** de novo no painel central, depois de atualizá-lo.

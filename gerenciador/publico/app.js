@@ -123,14 +123,14 @@ async function telaInstancias(area) {
         h('div', { class: 'metrica' }, h('b', {}, `${s.disco_usado ?? '?'} / ${s.disco_total ?? '?'}`), h('span', {}, `disco (${s.disco_pct ?? '?'})`)),
         h('div', { class: 'metrica' }, h('b', {}, s.proxy ? 'no ar' : 'não instalado'), h('span', {}, `proxy compartilhado · ${s.dominios_diretos ?? 0} domínio(s)`)),
         h('div', { class: 'metrica' }, h('b', {}, dataHora(d.coletado_em)), h('span', {}, 'última leitura')),
-        h('div', { class: 'metrica' }, h('b', {}, s.versao_painel || '—'), h('span', {}, 'versão do painel '),
+        h('div', { class: 'metrica' }, h('b', { title: s.commit_painel ? `commit ${s.commit_painel}` : '' }, s.versao_painel || '—'), h('span', {}, 'versão do painel '),
           h('button', { class: 'link', onclick: () => pedir({ acao: 'atualizar-painel' }, 'Atualizar o painel central? Ele reinicia em alguns segundos.') }, 'atualizar')))))
   }
   const linhas = (d.instancias ?? []).map((i) => h('tr', {},
     h('td', {}, h('strong', {}, i.nome || i.pasta), h('div', { class: 'dica' }, i.pasta)),
     h('td', {}, i.url ? h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, i.url) : '—', h('div', { class: 'dica' }, PUB[i.publicacao] ?? i.publicacao ?? '—')),
     h('td', {}, h('span', { class: `selo ${i.saude === 'ok' ? 'ok' : i.saude === 'fora' ? 'erro' : 'neutro'}` }, i.saude === 'ok' ? 'no ar' : i.saude === 'fora' ? 'fora do ar' : '—')),
-    h('td', {}, i.versao || '—'), h('td', {}, i.memoria || '—'), h('td', {}, String(i.porta ?? '—')),
+    h('td', { title: i.commit ? `commit ${i.commit}` : '' }, i.versao || '—'), h('td', {}, i.memoria || '—'), h('td', {}, String(i.porta ?? '—')),
     h('td', {}, h('span', { class: `selo ${i.microsoft?.habilitado ? 'ok' : 'neutro'}` }, i.microsoft?.habilitado ? 'ligado' : 'desligado'), ' ',
       h('button', { class: 'link', onclick: () => { instanciaMs = i; tela = 'microsoft'; desenhar() } }, 'configurar')),
     h('td', {}, h('span', { class: `selo ${i.quadrante?.habilitado ? 'ok' : 'neutro'}` }, i.quadrante?.habilitado ? 'ligada' : 'desligada'), ' ',
