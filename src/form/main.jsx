@@ -277,12 +277,16 @@ function MinhaArea({ marca, info, recarregar, onSair }) {
               <p>Situação: <strong>{ficha.rotulo}</strong> (inscrição em {formatarDataHora(ficha.created_at)})</p>
             </>
           ) : <p>Você ainda não fez sua inscrição.</p>}
+          {ficha?.status === 'retirado' ? (
+            <p className="alerta-aviso">Sua pré-ficha foi retirada da fila pela coordenação do acampamento. Se achar que foi um engano, fale com a coordenação.</p>
+          ) : (
           <div className="botoes-area">
             <button className="botao-principal" onClick={() => setTela('inscrever')}>
               {ficha ? 'Inscrever-me de novo' : 'Fazer minha inscrição'}
             </button>
             {dados && <button className="botao-secundario" onClick={() => setTela('editar')}>Editar meus dados</button>}
           </div>
+          )}
           {dados && <p className="dica">Seus dados anteriores já vêm preenchidos. Confira o estado civil e escolha a modalidade: quem já fez uma modalidade pode entrar na fila de outra quando tiver os requisitos (ex.: Sênior — casado(a) ou 30 anos ou mais).</p>}
           {info.modalidadesFeitas?.length > 0 && (
             <p className="dica">Você já fez: {info.modalidadesFeitas.map((m) => rotuloDe(MODALIDADES, m)).join(', ')}.</p>

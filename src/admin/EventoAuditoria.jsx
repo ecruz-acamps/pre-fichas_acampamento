@@ -7,6 +7,7 @@ export const TIPOS_EVENTO = [
   { valor: 'observacao', rotulo: 'Observação', icone: '💬' },
   { valor: 'recusa', rotulo: 'Recusa', icone: '✋' },
   { valor: 'fim_da_fila', rotulo: 'Fim da fila', icone: '⏬' },
+  { valor: 'retirada', rotulo: 'Retirada da fila', icone: '🚫' },
   { valor: 'acampamento', rotulo: 'Acampamento', icone: '⛺' },
   { valor: 'preferencia', rotulo: 'Preferência', icone: '★' },
   { valor: 'conjuge', rotulo: 'Cônjuge', icone: '💍' },
@@ -28,6 +29,13 @@ export function DescricaoEvento({ e }) {
             {d.foi_para_o_fim && ' → foi para o fim da fila'}
           </div>
           {e.observacao && <div className="texto-longo">Comentário: {e.observacao}</div>}
+        </>
+      )
+    case 'retirada':
+      return (
+        <>
+          <div><strong>Retirada da fila</strong>{e.status_anterior ? ` (estava: ${rotuloDe(STATUS, e.status_anterior)})` : ''}</div>
+          {e.observacao && <div className="texto-longo">Justificativa: {e.observacao}</div>}
         </>
       )
     case 'fim_da_fila':
