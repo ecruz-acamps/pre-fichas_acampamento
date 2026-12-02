@@ -25,7 +25,11 @@ async function requisitar(metodo, url, corpo, arquivo, extra = {}) {
   const resposta = await fetch(url, opcoes)
   const texto = await resposta.text()
   let dados = null
-  try { dados = texto ? JSON.parse(texto) : null } catch { dados = { mensagem: texto } }
+  try { dados = texto ? JSON.parse(texto) : null } catch {
+    // resposta que não é JSON (ex.: página de erro da Cloudflare ou do proxy): nunca mostra o HTML na tela
+    dados = { mensagem: /^\s*</.test(texto) || texto.length > 300
+      ? `O servidor não respondeu (erro ${resposta.status}). Tente de novo em instantes.` : texto }
+  }
   if (!resposta.ok) {
     if (resposta.status === 401 && url.startsWith('/api/admin')) {
       window.dispatchEvent(new Event('sessao-expirada'))
