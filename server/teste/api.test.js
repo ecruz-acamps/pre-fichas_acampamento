@@ -2951,7 +2951,10 @@ describe('API', { skip: pular }, () => {
       const rel = r.json()
       assert.equal(rel.acampamento, '960º Juvenil')
       assert.deepEqual(rel.tiradosDaFila.map((x) => x.nome).sort(), ['Ana Integração', 'Bia Integração', 'Caio Integração', 'Dani Nova'])
-      assert.deepEqual(rel.naoEncontrados, [{ cpf: '99999999999', nome: 'Zé Sem Pré-ficha' }])
+      assert.deepEqual(rel.naoEncontrados, [{ cpf: '99999999999', nome: 'Zé Sem Pré-ficha', talvez: [] }])
+      const { rows: sem } = await pool.query(
+        `select sp.cpf, sp.nome, sp.tribo from participantes_sem_preficha sp join acampamentos a on a.id = sp.acampamento_id where a.quadrante_missao_id = 101`)
+      assert.deepEqual(sem, [{ cpf: '99999999999', nome: 'Zé Sem Pré-ficha', tribo: 'Azul' }])
       assert.deepEqual(rel.cpfInvalido, [{ nome: 'CPF Errado' }])
       assert.deepEqual(rel.tribosDesconhecidas, ['TRIBO VERMELHA'])   // não há tribo vermelha cadastrada aqui
       for (const id of [ana, bia, caio, dani]) assert.equal(await status(id), 'participou')
@@ -2992,6 +2995,39 @@ describe('API', { skip: pular }, () => {
       for (const id of [ana, bia, dani]) assert.equal(await status(id), 'participou')
       const h = await req('equipe', 'GET', `/api/admin/pre-fichas/${caio}/historico`)
       assert.match(h.json()[0].observacao, /Registro no 960º Juvenil removido \(pelo Quadrante\)/)
+    })
+
+    test('sem pré-ficha: sugere pelo nome (CPF errado), avisa quando o CPF ganha pré-ficha e sai da lista ao ser achado', async () => {
+      const envio = (lista) => api('PUT', '/api/integracao/v1/missoes/101/participantes', { participantes: lista })
+      const base = [
+        { cpf: '11122233344', nome: 'Ana', tribo: 'TRIBO VERDE' },
+        { cpf: '22233344455', nome: 'Bia', tribo: 'TRIBO AMARELA' },
+        { cpf: '44455566677', nome: 'Dani', tribo: 'TRIBO PRETA' },
+      ]
+      // o reenvio anterior não tinha o Zé: saiu da lista de sem pré-ficha
+      assert.equal((await pool.query('select count(*)::int n from participantes_sem_preficha')).rows[0].n, 0)
+      // Fábio tem pré-ficha, mas o Quadrante mandou outro CPF: o nome (sem acento/caixa) sugere a pré-ficha certa
+      const fabio = await ficha('Fábio Digitado', '66677788899')
+      const r = await envio([...base, { cpf: '66677788800', nome: 'FABIO DIGITADO', tribo: 'TRIBO AZUL' }, { cpf: '77788899900', nome: 'Gil Direto', tribo: 'TRIBO AZUL' }])
+      const nao = r.json().naoEncontrados
+      assert.deepEqual(nao.map((x) => [x.nome, x.talvez]), [
+        ['FABIO DIGITADO', [{ nome: 'Fábio Digitado', cpf: '66677788899' }]],
+        ['Gil Direto', []],
+      ])
+      assert.equal(await status(fabio), 'aguardando')
+      // Gil preenche uma pré-ficha depois: a ficha avisa que o CPF já fez o acampamento
+      const gil = await ficha('Gil Direto', '77788899900')
+      const d = (await req('equipe', 'GET', `/api/admin/pre-fichas/${gil}`)).json()
+      assert.deepEqual(d.sem_preficha.map((x) => [x.numero, x.modalidade, x.tribo]), [[960, 'juvenil', 'Azul']])
+      const l = (await req('equipe', 'GET', '/api/admin/pre-fichas')).json().find((f) => f.id === gil)
+      assert.equal(l.sem_preficha.length, 1)
+      assert.deepEqual((await req('equipe', 'GET', `/api/admin/pre-fichas/${fabio}`)).json().sem_preficha, [])
+      // CPF do Fábio corrigido no Quadrante e reenvio: os dois saem da fila e a lista de sem pré-ficha esvazia
+      const r2 = await envio([...base, { cpf: '66677788899', nome: 'FABIO DIGITADO', tribo: 'TRIBO AZUL' }, { cpf: '77788899900', nome: 'Gil Direto', tribo: 'TRIBO AZUL' }])
+      assert.deepEqual(r2.json().naoEncontrados, [])
+      assert.deepEqual(r2.json().tiradosDaFila.map((x) => x.nome).sort(), ['Fábio Digitado', 'Gil Direto'])
+      assert.equal((await pool.query('select count(*)::int n from participantes_sem_preficha')).rows[0].n, 0)
+      assert.deepEqual((await req('equipe', 'GET', `/api/admin/pre-fichas/${gil}`)).json().sem_preficha, [])
     })
 
     test('revogar a chave corta o acesso', async () => {

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 2.41.0 — Quadrante: neocampistas sem pré-ficha
+
+- No **QUADRANTE OK - Liberar Evangelização**, quem vem do Quadrante com um CPF que **não tem pré-ficha** aqui passa a ser tratado:
+  - **CPF digitado errado:** o relatório do Quadrante mostra **"talvez seja"** com as pré-fichas de **mesmo nome** (sem diferença de acento e maiúsculas) e o CPF delas. Corrigindo o CPF no Quadrante e clicando em **Reenviar às pré-fichas**, a pessoa sai da fila normalmente.
+  - **Entrou sem pré-ficha:** fica registrada no acampamento como **participante sem pré-ficha** (nome, CPF e tribo), sem criar pré-ficha nenhuma. Se um dia esse CPF preencher uma pré-ficha, a fila mostra o selo **"já fez o acampamento"** e a ficha avisa qual acampamento, para conferir antes de chamar.
+- A lista de participantes sem pré-ficha é refeita a cada envio do Quadrante: quem sai das fichas ou passa a ter pré-ficha sai dela (e, tendo pré-ficha, sai da fila como os outros).
+
 ## 2.40.0 — Pendências da importação
 
 - Novo menu **Pendências da importação** (só administrador), com três abas:
