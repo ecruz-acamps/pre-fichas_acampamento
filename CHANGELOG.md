@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 2.41.0 — Quadrante: sincronizar a partir de qual edição
+
+- Em **Configurações → Integração com o Quadrante**, novo quadro **"Sincronizar a partir de"**: para cada modalidade, escolha a **primeira edição** que o Quadrante pode sincronizar (ex.: Sênior a partir do 24º). Vazio = todas, como antes.
+- Missões de edições anteriores são **ignoradas**: não criam nem ligam acampamento e o "Liberar Evangelização" delas não tira ninguém da fila nem muda tribos. Assim o histórico que veio da planilha fica como está. O Quadrante recebe uma mensagem explicando por que a missão foi ignorada.
+- Só o administrador altera, e a mudança fica no registro do sistema.
+
 ## 2.40.0 — Pendências da importação
 
 - Novo menu **Pendências da importação** (só administrador), com três abas:

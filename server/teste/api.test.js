@@ -2994,6 +2994,26 @@ describe('API', { skip: pular }, () => {
       assert.match(h.json()[0].observacao, /Registro no 960º Juvenil removido \(pelo Quadrante\)/)
     })
 
+    test('sincronizar a partir de: missões de edições anteriores são ignoradas; só o administrador escolhe', async () => {
+      assert.equal((await req('equipe', 'PUT', '/api/admin/integracao/inicio', { inicio: { senior: 24 } })).statusCode, 403)
+      assert.equal((await req('admin', 'PUT', '/api/admin/integracao/inicio', { inicio: { senior: 0 } })).statusCode, 400)
+      assert.equal((await req('admin', 'PUT', '/api/admin/integracao/inicio', { inicio: { xyz: 3 } })).statusCode, 400)
+      assert.equal((await req('admin', 'PUT', '/api/admin/integracao/inicio', { inicio: { senior: 924, juvenil: '' } })).statusCode, 200)
+      assert.deepEqual((await req('admin', 'GET', '/api/admin/integracao')).json().inicio, { senior: 924 })
+      const antes = (await pool.query('select count(*)::int n from acampamentos')).rows[0].n
+      const velha = await api('PUT', '/api/integracao/v1/missoes/201', { numero: 923, modalidade: 'senior' })
+      assert.equal(velha.statusCode, 200); assert.equal(velha.json().acao, 'ignorado'); assert.match(velha.json().mensagem, /923º Sênior é anterior.*924º Sênior/)
+      assert.equal((await pool.query('select count(*)::int n from acampamentos')).rows[0].n, antes, 'não criou acampamento')
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/201/participantes', { participantes: [] })).statusCode, 404)
+      assert.equal((await api('PUT', '/api/integracao/v1/missoes/202', { numero: 924, modalidade: 'senior' })).json().acao, 'criado', 'a partir da escolhida, sincroniza')
+      // acampamento já ligado antes de escolher o início: o envio de participantes também é ignorado
+      assert.equal((await req('admin', 'PUT', '/api/admin/integracao/inicio', { inicio: { senior: 925 } })).statusCode, 200)
+      const p = await api('PUT', '/api/integracao/v1/missoes/202/participantes', { participantes: [] })
+      assert.equal(p.statusCode, 409); assert.match(p.json().mensagem, /anterior ao início/)
+      assert.equal((await req('admin', 'PUT', '/api/admin/integracao/inicio', { inicio: {} })).statusCode, 200)
+      assert.deepEqual((await req('admin', 'GET', '/api/admin/integracao')).json().inicio, {})
+    })
+
     test('revogar a chave corta o acesso', async () => {
       assert.equal((await req('admin', 'DELETE', '/api/admin/integracao/chave')).statusCode, 200)
       assert.equal((await api('GET', '/api/integracao/v1/status')).statusCode, 401)

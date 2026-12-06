@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
+import { MODALIDADES } from '../../shared/opcoes.js'
 
 const dataHora = (v) => (v ? new Date(v).toLocaleString('pt-BR') : 'nunca')
 
@@ -72,6 +73,39 @@ export default function IntegracaoQuadrante() {
         {chave && <button type="button" className="botao-secundario" disabled={ocupado} onClick={revogar}>Revogar chave</button>}
       </div>
       {erro && <div className="alerta-erro">{erro}</div>}
+      <Inicio inicial={estado.inicio ?? {}} />
     </section>
+  )
+}
+
+/** A partir de qual edição de cada modalidade as missões do Quadrante são sincronizadas. */
+function Inicio({ inicial }) {
+  const [v, setV] = useState(() => Object.fromEntries(MODALIDADES.map((m) => [m.valor, inicial[m.valor] ?? ''])))
+  const [msg, setMsg] = useState('')
+  const [erro, setErro] = useState('')
+  async function salvar(e) {
+    e.preventDefault(); setMsg(''); setErro('')
+    try { await api.put('/api/admin/integracao/inicio', { inicio: v }); setMsg('Salvo.') } catch (e2) { setErro(e2.dados?.mensagem || 'Não foi possível salvar.') }
+  }
+  return (
+    <form onSubmit={salvar} className="integracao-inicio">
+      <h3>Sincronizar a partir de</h3>
+      <p className="dica">Escolha a <strong>primeira edição</strong> de cada modalidade que o Quadrante pode sincronizar. Missões de edições
+        anteriores são ignoradas: não criam acampamento e não tiram ninguém da fila (o histórico que veio da planilha fica como está).
+        Deixe vazio para sincronizar todas.</p>
+      <div className="grade-inicio">
+        {MODALIDADES.map((m) => (
+          <label key={m.valor}>{m.rotulo}
+            <span className="campo-edicao">
+              <input id={`inicio-${m.valor}`} type="number" min="1" max="9999" inputMode="numeric" placeholder="todas" value={v[m.valor]}
+                onChange={(e) => setV({ ...v, [m.valor]: e.target.value === '' ? '' : Number(e.target.value) })} />º
+            </span>
+          </label>
+        ))}
+      </div>
+      {erro && <div className="alerta-erro">{erro}</div>}
+      {msg && <div className="alerta-ok">{msg}</div>}
+      <button className="botao-secundario">Salvar</button>
+    </form>
   )
 }

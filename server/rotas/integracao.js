@@ -38,8 +38,36 @@ export default async function rotasIntegracao(app) {
         where k.revogada_em is null order by k.criado_em desc`)
     const { rows: [{ ligados }] } = await pool.query(
       'select count(*)::int ligados from acampamentos where quadrante_missao_id is not null')
-    return { disponivel: true, chaves: rows, acampamentosLigados: ligados }
+    const { rows: ini } = await pool.query('select modalidade, numero from integracao_inicio')
+    return { disponivel: true, chaves: rows, acampamentosLigados: ligados, inicio: Object.fromEntries(ini.map((r) => [r.modalidade, r.numero])) }
   })
+
+  // A partir de qual edição de cada modalidade sincronizar (vazio = todas)
+  app.put('/api/admin/integracao/inicio', adminLigada(), async (req, reply) => {
+    const entrada = req.body?.inicio
+    if (!entrada || typeof entrada !== 'object') return reply.code(400).send({ mensagem: 'Envie "inicio".' })
+    const validas = new Set(MODALIDADES.map((m) => m.valor))
+    const lista = []
+    for (const [mod, n] of Object.entries(entrada)) {
+      if (!validas.has(mod)) return reply.code(400).send({ mensagem: `Modalidade desconhecida: ${mod}.` })
+      if (n === null || n === '') continue
+      const num = Number(n)
+      if (!Number.isInteger(num) || num < 1 || num > 9999) return reply.code(400).send({ mensagem: 'Use o número da edição (de 1 a 9999) ou deixe vazio.' })
+      lista.push([mod, num])
+    }
+    await transacao(pool, async (db) => {
+      await db.query('delete from integracao_inicio')
+      for (const [mod, num] of lista) await db.query('insert into integracao_inicio (modalidade, numero, alterado_por) values ($1, $2, $3)', [mod, num, req.usuario.id])
+    })
+    req.log.info({ usuario: req.usuario.id, inicio: Object.fromEntries(lista) }, 'início da sincronização com o Quadrante alterado')
+    return { ok: true, inicio: Object.fromEntries(lista) }
+  })
+  /** Edição anterior ao início escolhido para a modalidade? Devolve a mensagem, ou null. */
+  async function antesDoInicio(modalidade, numero) {
+    const { rows: [i] } = await pool.query('select numero from integracao_inicio where modalidade = $1', [modalidade])
+    if (!i || numero >= i.numero) return null
+    return `O ${nomeAcampamento({ numero, modalidade })} é anterior ao início da sincronização (${nomeAcampamento({ numero: i.numero, modalidade })}): a missão foi ignorada e nada mudou nas pré-fichas.`
+  }
 
   // Gera uma chave nova (a anterior deixa de valer). A chave só aparece nesta resposta.
   app.post('/api/admin/integracao/chave', { ...adminLigada(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
@@ -93,6 +121,8 @@ export default async function rotasIntegracao(app) {
     const corpo = { ...req.body, modalidade: String(req.body?.modalidade ?? '').toLowerCase() }
     const v = validarAcampamento(corpo)
     if (v.erro) return reply.code(400).send({ mensagem: v.erro })
+    const ignorar = await antesDoInicio(v.modalidade, v.numero)
+    if (ignorar) return { acao: 'ignorado', mensagem: ignorar }
     try {
       return await transacao(pool, async (db) => {
         const { rows: [ligado] } = await db.query('select * from acampamentos where quadrante_missao_id = $1 for update', [id])
@@ -139,7 +169,9 @@ export default async function rotasIntegracao(app) {
       return reply.code(400).send({ mensagem: `Envie "participantes" (no máximo ${MAX_PARTICIPANTES}).` })
     }
     const { rows: [a] } = await pool.query('select * from acampamentos where quadrante_missao_id = $1', [id])
-    if (!a) return reply.code(404).send({ mensagem: 'A missão ainda não tem acampamento aqui. Sincronize a missão primeiro.' })
+    if (!a) return reply.code(404).send({ mensagem: 'A missão ainda não tem acampamento aqui. Sincronize a missão primeiro (missões anteriores ao início da sincronização, em Configurações → Integração com o Quadrante, são ignoradas).' })
+    const ignorar = await antesDoInicio(a.modalidade, a.numero)
+    if (ignorar) return reply.code(409).send({ mensagem: ignorar })
     const marca = await carregarMarca(pool)
     const nomesTribos = marca.tribos.map((t) => t.nome)
 
