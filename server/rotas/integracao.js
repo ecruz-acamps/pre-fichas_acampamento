@@ -160,6 +160,7 @@ export default async function rotasIntegracao(app) {
     await transacao(pool, async (db) => {
       await db.query('select id from acampamentos where id = $1 for update', [a.id])   // um envio por vez para o mesmo acampamento
       const mantidas = new Set()
+      const semPreficha = []
       for (const p of porCpf.values()) {
         // a pré-ficha da pessoa: a que já está neste acampamento; senão a que está na fila (a mais antiga);
         // senão a mais recente (desistiu/participou)
@@ -172,7 +173,23 @@ export default async function rotasIntegracao(app) {
                      case when f.status in ('aguardando','em_contato','confirmado') then f.entrada_fila_em end asc,
                      f.created_at desc
             limit 1`, [p.cpf, a.id])
-        if (!f) { relatorio.naoEncontrados.push({ cpf: p.cpf, nome: p.nome }); continue }
+        if (!f) {
+          // sem pré-ficha com este CPF: sugere pré-fichas com o mesmo nome (CPF digitado errado) e registra a pessoa
+          // no acampamento como participante sem pré-ficha
+          const { rows: talvez } = await db.query(
+            `select nome_completo as nome, cpf from pre_fichas
+              where chave_local(nome_completo) = chave_local($1) and cpf is distinct from $2
+              order by (status in ('aguardando','em_contato','confirmado')) desc, created_at desc limit 3`, [p.nome, p.cpf])
+          let tribo = null
+          if (p.tribo) tribo = casarTribo(triboSemPrefixo(p.tribo), nomesTribos)
+          await db.query(
+            `insert into participantes_sem_preficha (acampamento_id, cpf, nome, tribo) values ($1, $2, $3, $4)
+             on conflict (acampamento_id, cpf) do update set nome = excluded.nome, tribo = excluded.tribo`,
+            [a.id, p.cpf, p.nome, tribo])
+          semPreficha.push(p.cpf)
+          relatorio.naoEncontrados.push({ cpf: p.cpf, nome: p.nome, talvez })
+          continue
+        }
         mantidas.add(f.id)
         let tribo = null
         if (p.tribo) {
@@ -185,6 +202,8 @@ export default async function rotasIntegracao(app) {
         else if (r.mudouTribo) relatorio.triboAtualizada.push({ ...quem, tribo })
         else relatorio.semMudanca++
       }
+      // participantes sem pré-ficha: a lista é a deste envio (quem saiu das fichas ou ganhou pré-ficha sai dela)
+      await db.query('delete from participantes_sem_preficha where acampamento_id = $1 and not (cpf = any($2::text[]))', [a.id, semPreficha])
       // quem o Quadrante registrou antes e não está mais nas fichas volta para a fila
       const { rows: sairam } = await db.query(
         `select pa.pre_ficha_id, f.nome_completo, f.cpf from participacoes pa join pre_fichas f on f.id = pa.pre_ficha_id

@@ -46,6 +46,11 @@ export const SQL_FICHAS = (where) => `
                 from participacoes pa join acampamentos a on a.id = pa.acampamento_id
                where pa.pre_ficha_id = p.id), '[]') as participacoes,
     coalesce((select json_agg(json_build_object(
+                'acampamento_id', a.id, 'numero', a.numero, 'modalidade', a.modalidade,
+                'data_inicio', a.data_inicio, 'tribo', sp.tribo) order by a.data_inicio nulls last, a.numero)
+                from participantes_sem_preficha sp join acampamentos a on a.id = sp.acampamento_id
+               where sp.cpf = p.cpf), '[]') as sem_preficha,
+    coalesce((select json_agg(json_build_object(
                 'id', ps.id, 'origem', ps.origem, 'modalidade', ps.modalidade, 'acampamento_numero', ps.acampamento_numero,
                 'valida_de', ps.valida_de, 'valida_ate', ps.valida_ate, 'situacao', ps.situacao,
                 'conjuge_ficha_id', ps.conjuge_ficha_id, 'conjuge_nome', coalesce(c.nome_completo, ps.conjuge_nome),
@@ -83,6 +88,12 @@ export const SQL_LISTA = (where, { completo = false } = {}) => `
              'data_inicio', a.data_inicio, 'tribo', pa.tribo) order by a.data_inicio nulls last, a.numero) as lista
       from participacoes pa join acampamentos a on a.id = pa.acampamento_id
      group by pa.pre_ficha_id),
+  spf as (
+    select sp.cpf, json_agg(json_build_object(
+             'acampamento_id', a.id, 'numero', a.numero, 'modalidade', a.modalidade,
+             'data_inicio', a.data_inicio, 'tribo', sp.tribo) order by a.data_inicio nulls last, a.numero) as lista
+      from participantes_sem_preficha sp join acampamentos a on a.id = sp.acampamento_id
+     group by sp.cpf),
   pref as (
     select ps.pre_ficha_id, json_agg(json_build_object(
              'id', ps.id, 'origem', ps.origem, 'modalidade', ps.modalidade, 'acampamento_numero', ps.acampamento_numero,
@@ -95,12 +106,14 @@ export const SQL_LISTA = (where, { completo = false } = {}) => `
   select ${completo ? 'p.*, u.nome as atualizado_por_nome' : COLUNAS_LISTA},
          coalesce(n.nucleos, '{}') as nucleos,
          coalesce(part.lista, '[]') as participacoes,
+         coalesce(spf.lista, '[]') as sem_preficha,
          coalesce(pref.lista, '[]') as preferencias,
          cj.nome_completo as conjuge_vinculado_nome,
          (p.participante_id is not null) as tem_conta, pc.email as conta_email
     from pre_fichas p
     left join n on n.id = p.id
     left join part on part.pre_ficha_id = p.id
+    left join spf on spf.cpf = p.cpf
     left join pref on pref.pre_ficha_id = p.id
     left join pre_fichas cj on cj.id = p.conjuge_id
     left join participantes pc on pc.id = p.participante_id

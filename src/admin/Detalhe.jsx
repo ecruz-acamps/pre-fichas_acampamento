@@ -253,6 +253,15 @@ export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], pos
           </section>
           )}
 
+          {f.sem_preficha?.length > 0 && (
+            <p className="alerta-aviso" data-sem-preficha>
+              Este CPF já fez{' '}
+              {f.sem_preficha.map((p) => `o ${p.numero}º ${rotuloDe(MODALIDADES, p.modalidade)}${p.tribo ? ` (tribo ${p.tribo})` : ''}`).join(', ')}
+              {' '}sem pré-ficha (registrado pelo Quadrante). Confira antes de chamar: se for a mesma pessoa, registre o
+              acampamento nesta ficha ou retire-a da fila.
+            </p>
+          )}
+
           {f.participacoes?.length > 0 && (
             <>
               <h3>Acampamentos realizados</h3>

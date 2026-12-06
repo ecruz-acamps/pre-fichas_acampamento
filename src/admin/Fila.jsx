@@ -327,6 +327,11 @@ export default function Fila({ usuario, marca, nucleos }) {
                     {l.nome_completo}
                     {l.tem_conta && <span className="selo-conta" title={`Tem conta${l.conta_email ? `: ${l.conta_email}` : ''}`}> 🔑</span>}
                     {duplicados.has(l.id) && <span className="selo alerta" title="Mesmo e-mail ou telefone de outra ficha">possível duplicado</span>}
+                    {l.sem_preficha?.length > 0 && (
+                      <span className="selo alerta" title={`Este CPF já fez ${l.sem_preficha.map((p) => `o ${p.numero}º`).join(', ')} sem pré-ficha (registrado pelo Quadrante)`}>
+                        já fez o acampamento
+                      </span>
+                    )}
                     {prefLigada && <SeloPreferencia ficha={l} />}
                     {l.recusas_seguidas > 0 && (
                       <span className="selo recusa" title="Recusas seguidas ao ser chamada">
