@@ -16,7 +16,7 @@ const ABAS = [
 ]
 
 /** Pendências da importação: linhas da planilha que não entraram (corrigir e importar, ou descartar) e fichas importadas para conferir. */
-export default function PendenciasImportacao({ usuario, marca }) {
+export default function PendenciasImportacao({ usuario, marca, nucleos = [] }) {
   const [lista, setLista] = useState(null)
   const [aba, setAba] = useState('quarentena')
   const [busca, setBusca] = useState('')
@@ -79,7 +79,7 @@ export default function PendenciasImportacao({ usuario, marca }) {
           </tbody>
         </table>
       </div>
-      {ficha && <Detalhe ficha={ficha} marca={marca} usuario={usuario} onFechar={() => setFicha(null)}
+      {ficha && <Detalhe ficha={ficha} marca={marca} usuario={usuario} nomeNucleo={(id) => nucleos.find((n) => n.id === id)?.nome} onFechar={() => setFicha(null)}
         onSalvar={async (campos) => { try { setFicha(await api.patch(`/api/admin/pre-fichas/${ficha.id}`, campos)); return true } catch { return false } }}
         onFilaAlterada={() => {}} onFichaAtualizada={(f) => setFicha(f)} />}
     </section>

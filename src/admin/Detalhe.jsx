@@ -73,7 +73,7 @@ function ContaParticipante({ f, podeGerir, onFichaAtualizada }) {
 // Campos que só a ficha completa tem certeza de trazer atualizados
 const pick = (c) => ({ observacoes_internas: c.observacoes_internas, atualizado_em: c.atualizado_em, atualizado_por_nome: c.atualizado_por_nome })
 
-export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], posicao, nomeNucleo, onFechar, onSalvar, onFilaAlterada, onFichaAtualizada, somenteLeitura = false }) {
+export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], posicao, nomeNucleo = () => null, onFechar, onSalvar, onFilaAlterada, onFichaAtualizada, somenteLeitura = false }) {
   // A lista traz só o resumo; os dados completos (endereço, motivo, termos…) vêm ao abrir
   const [completa, setCompleta] = useState(null)
   useEffect(() => {

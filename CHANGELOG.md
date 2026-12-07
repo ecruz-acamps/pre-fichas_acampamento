@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 2.41.1 — Correção: Abrir ficha nas Pendências
+
+- **Pendências da importação → Para conferir:** clicar em **Abrir ficha** deixava a tela branca. Agora a ficha abre normalmente.
+
 ## 2.41.0 — Quadrante: neocampistas sem pré-ficha
 
 - No **QUADRANTE OK - Liberar Evangelização**, quem vem do Quadrante com um CPF que **não tem pré-ficha** aqui passa a ser tratado:
