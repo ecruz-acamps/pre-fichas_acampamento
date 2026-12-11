@@ -1,3 +1,4 @@
+import { CERTIDAO_CORPO_MAX, MENSAGEM_CERTIDAO_INVALIDA, enviarCertidao, salvarCertidao, validarCertidao } from '../certidao.js'
 import { cabecalhosFoto } from '../foto.js'
 import { MODALIDADES, STATUS, rotuloDe } from '../../shared/opcoes.js'
 import { calcularIdade, modalidadesCompativeis } from '../../shared/util.js'
@@ -61,7 +62,9 @@ export const SQL_FICHAS = (where) => `
     (select c.nome_completo from pre_fichas c where c.id = p.conjuge_id) as conjuge_vinculado_nome,
     (p.participante_id is not null) as tem_conta, pc.email as conta_email, pc.ultimo_login as conta_ultimo_login,
     (pc.id is not null and pc.senha_hash is null) as conta_sem_senha,
-    (select extract(epoch from pf.atualizado_em) * 1000 from participantes_fotos pf where pf.participante_id = p.participante_id) as foto_versao
+    (select extract(epoch from pf.atualizado_em) * 1000 from participantes_fotos pf where pf.participante_id = p.participante_id) as foto_versao,
+    (select json_build_object('tipo', pc2.tipo, 'enviado_por', pc2.enviado_por, 'atualizado_em', pc2.atualizado_em)
+       from pre_fichas_certidoes pc2 where pc2.pre_ficha_id = p.id) as certidao
     from pre_fichas p left join usuarios u on u.id = p.atualizado_por
     left join participantes pc on pc.id = p.participante_id
    where ${where}
@@ -229,6 +232,41 @@ export default async function rotasFila(app) {
       'select pf.dados, pf.atualizado_em from pre_fichas p join participantes_fotos pf on pf.participante_id = p.participante_id where p.id = $1', [id])
     if (!f) return reply.code(404).send({ mensagem: 'Sem foto.' })
     return cabecalhosFoto(reply, f.atualizado_em).send(f.dados)
+  })
+
+  // Certidão de casamento religioso (Casais): ver = quem pode ver a ficha; anexar/trocar/remover = quem pode editá-la.
+  app.get('/api/admin/pre-fichas/:id/certidao', autenticado(), async (req, reply) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || !(await podeVerFicha(pool, req.usuario, id, { leitura: true }))) {
+      return reply.code(404).send({ mensagem: 'Certidão não encontrada.' })
+    }
+    const { rows: [c] } = await pool.query('select tipo, dados from pre_fichas_certidoes where pre_ficha_id = $1', [id])
+    if (!c) return reply.code(404).send({ mensagem: 'Sem certidão.' })
+    return enviarCertidao(reply, c)
+  })
+  app.put('/api/admin/pre-fichas/:id/certidao', { ...autenticado(), bodyLimit: CERTIDAO_CORPO_MAX, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || !(await podeVerFicha(pool, req.usuario, id))) {
+      return reply.code(404).send({ mensagem: 'Pré-ficha não encontrada.' })
+    }
+    const c = validarCertidao(req.body)
+    if (!c) return reply.code(400).send({ mensagem: MENSAGEM_CERTIDAO_INVALIDA })
+    await transacao(pool, async (db) => {
+      await salvarCertidao(db, id, c, 'equipe')
+      await db.query(`insert into pre_fichas_historico (pre_ficha_id, usuario_id, tipo, observacao) values ($1, $2, 'observacao', 'Certidão de casamento religioso anexada pela equipe.')`, [id, req.usuario.id])
+    })
+    return { ok: true }
+  })
+  app.delete('/api/admin/pre-fichas/:id/certidao', { ...autenticado(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || !(await podeVerFicha(pool, req.usuario, id))) {
+      return reply.code(404).send({ mensagem: 'Pré-ficha não encontrada.' })
+    }
+    await transacao(pool, async (db) => {
+      const { rowCount } = await db.query('delete from pre_fichas_certidoes where pre_ficha_id = $1', [id])
+      if (rowCount) await db.query(`insert into pre_fichas_historico (pre_ficha_id, usuario_id, tipo, observacao) values ($1, $2, 'observacao', 'Certidão de casamento religioso removida.')`, [id, req.usuario.id])
+    })
+    return { ok: true }
   })
 
   app.get('/api/admin/pre-fichas/:id/historico', autenticado(), async (req, reply) => {

@@ -1,8 +1,15 @@
 # Histórico de versões
 
-## 2.42.0 — Quadrante: conferência de CPF da ficha online
+## 2.43.0 — Quadrante: conferência de CPF da ficha online
 
 - O **Quadrante** passa a ter a ficha de inscrição online. Antes de aceitar a ficha, ele pergunta aqui se o **CPF tem pré-ficha** e se ela é da mesma modalidade do acampamento. Só volta o necessário para essa conferência (nome, situação e modalidade da pré-ficha); o CPF vai no corpo da requisição, nunca no endereço.
+
+## 2.42.0 — Casais: certidão de casamento religioso
+
+- Na inscrição da modalidade **Casais** aparece o campo **Certidão de casamento religioso**, em PDF ou foto (JPG/PNG), de até 4 MB. A foto é reduzida no próprio celular e sai sem os dados da câmera.
+- Por padrão a certidão é **obrigatória**. Em **Configurações → Modalidade Casais** dá para deixá-la opcional.
+- Na ficha do painel, a seção **Certidão de casamento religioso** mostra se há arquivo, quem enviou e quando, com o link **Ver/Baixar**. Quem pode editar a ficha também consegue anexar, trocar ou remover (por exemplo, quando o casal entrega a certidão em papel). Tudo fica no histórico da ficha.
+- Segurança: só quem pode ver a ficha abre o arquivo. O servidor confere de novo se o arquivo é mesmo um PDF ou um JPG e apaga os metadados da foto. O PDF é sempre baixado e nunca aberto como página. A certidão é apagada junto com a pré-ficha.
 
 ## 2.41.1 — Correção: Abrir ficha nas Pendências
 

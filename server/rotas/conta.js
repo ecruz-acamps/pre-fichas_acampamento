@@ -9,6 +9,7 @@ import { carregarMarca } from '../marca.js'
 import { licencaAtivada } from '../licenca.js'
 import { acharDuplicada, anotarDuplicada, conferirCaptcha, limiteGlobalDe, registrarPreFicha } from './publico.js'
 import { fezSenior, validarCasais } from '../casais.js'
+import { CERTIDAO_CORPO_MAX, MENSAGEM_CERTIDAO_INVALIDA, salvarCertidao, validarCertidao } from '../certidao.js'
 import { cabecalhosFoto, FOTO_MAX_BYTES, lerFoto, limparJpeg, removerFoto, salvarFoto } from '../foto.js'
 import { transacao } from '../db.js'
 import { chavesPush, chavesValidas, endpointValido, MAX_APARELHOS } from '../avisos.js'
@@ -289,6 +290,7 @@ export default async function rotasConta(app) {
   // ------------------------------------------------------------ inscrição
   app.post('/api/conta/pre-ficha', {
     onRequest: [logado],
+    bodyLimit: CERTIDAO_CORPO_MAX,   // a certidão de casamento (Casais) vem junto, em base64
     config: { rateLimit: { max: config.limiteEnviosPorHora, timeWindow: '1 hour' } },
   }, async (req, reply) => {
     if (!(await licencaAtivada(pool))) return reply.code(503).send({ mensagem: 'As inscrições ainda não estão disponíveis.' })
@@ -320,12 +322,21 @@ export default async function rotasConta(app) {
       Object.assign(erros, v.erros)
       casal = true
     }
+    let certidao = null
+    if (f.modalidade === 'casais' && !erros.modalidade) {
+      const veio = req.body?.certidao
+      if (veio) {
+        certidao = validarCertidao(veio)
+        if (!certidao) erros.certidao = MENSAGEM_CERTIDAO_INVALIDA
+      } else if (marca.casaisExigeCertidao !== false) erros.certidao = 'Anexe a certidão de casamento religioso.'
+    }
     if (Object.keys(erros).length) return reply.code(400).send({ mensagem: 'Dados inválidos.', erros })
     const registro = montarRegistro(f, marca.termos)
     const r = await registrarPreFicha(pool, config, registro, { ip: req.ip, log: req.log, participanteId: id, cpf: req.participante.cpf })
     if (r.id) {
       await pool.query('update participantes set dados = $1, nome = $2, data_nascimento = $3 where id = $4',
         [JSON.stringify(DADOS_GUARDADOS(f)), registro.nome_completo, registro.data_nascimento, id])
+      if (certidao) await salvarCertidao(pool, r.id, certidao, 'participante')
       if (casal) {
         falhasCasais.delete(id)
         await pool.query(

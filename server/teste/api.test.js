@@ -1209,9 +1209,11 @@ describe('API', { skip: pular }, () => {
       }
       return { cpf, email, cookie, id, api: comoConta(cookie) }
     }
+    const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n' + 'x'.repeat(200) + '\ntrailer << /Root 1 0 R >>\n%%EOF\n', 'latin1')
+    const CERTIDAO = { tipo: 'application/pdf', base64: PDF.toString('base64') }
     const inscrever = (quem, conjuge, extra = {}) => quem.api('POST', '/api/conta/pre-ficha', {
       ...FICHA, nome_completo: extra.nome ?? 'Casal Inscrito', email: quem.email, estado_civil: 'casado', modalidade: 'casais',
-      conjuge_cpf: mascara(conjuge), ...extra.campos,
+      conjuge_cpf: mascara(conjuge), ...(extra.certidao === null ? {} : { certidao: extra.certidao ?? CERTIDAO }), ...extra.campos,
     })
 
     before(async () => {
@@ -1294,6 +1296,46 @@ describe('API', { skip: pular }, () => {
       // o painel mostra o CPF do cônjuge ao admin
       const det = (await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}`)).json()
       assert.equal(det.conjuge_cpf, esposa.cpf); assert.equal(det.modalidade, 'casais')
+    })
+
+    test('certidão de casamento religioso: obrigatória, validada, guardada e vista só por quem vê a ficha', async () => {
+      const marido = await pessoa({ nome: 'Marido Certidão', base: '200100320', camp: campSenior })
+      const esposa = await pessoa({ nome: 'Esposa Certidão', base: '200100321', camp: campSenior })
+      const sem = await inscrever(marido, esposa.cpf, { nome: 'Marido Certidão', certidao: null })
+      assert.equal(sem.statusCode, 400); assert.match(sem.json().erros.certidao, /Anexe a certidão/)
+      for (const ruim of [{ tipo: 'application/pdf', base64: Buffer.from('<html><script>alert(1)</script>' + 'x'.repeat(200)).toString('base64') },
+        { tipo: 'text/html', base64: PDF.toString('base64') }, { tipo: 'image/jpeg', base64: PDF.toString('base64') }, { tipo: 'application/pdf', base64: '!!!' }]) {
+        const r = await inscrever(marido, esposa.cpf, { nome: 'Marido Certidão', certidao: ruim })
+        assert.equal(r.statusCode, 400, r.body); assert.match(r.json().erros.certidao, /PDF ou como foto/)
+      }
+      assert.equal((await pool.query(`select count(*)::int n from pre_fichas where cpf = $1 and modalidade = 'casais'`, [marido.cpf])).rows[0].n, 0)
+      const ok = await inscrever(marido, esposa.cpf, { nome: 'Marido Certidão' })
+      assert.equal(ok.statusCode, 201, ok.body)
+      const { rows: [f] } = await pool.query(`select id from pre_fichas where cpf = $1 and modalidade = 'casais'`, [marido.cpf])
+      const det = (await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}`)).json()
+      assert.equal(det.certidao.tipo, 'application/pdf'); assert.equal(det.certidao.enviado_por, 'participante')
+      const arq = await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}/certidao`)
+      assert.equal(arq.statusCode, 200); assert.ok(arq.rawPayload.equals(PDF))
+      assert.match(arq.headers['content-disposition'], /^attachment/); assert.match(arq.headers['content-security-policy'], /sandbox/)
+      assert.equal(arq.headers['x-content-type-options'], 'nosniff'); assert.match(arq.headers['cache-control'], /no-store/)
+      assert.equal((await app.inject({ method: 'GET', url: `/api/admin/pre-fichas/${f.id}/certidao` })).statusCode, 401)
+      // a equipe troca e remove, e fica no histórico
+      assert.equal((await req('admin', 'PUT', `/api/admin/pre-fichas/${f.id}/certidao`, { tipo: 'application/pdf', base64: 'abc' })).statusCode, 400)
+      assert.equal((await req('admin', 'PUT', `/api/admin/pre-fichas/${f.id}/certidao`, CERTIDAO)).statusCode, 200)
+      assert.equal((await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}`)).json().certidao.enviado_por, 'equipe')
+      assert.equal((await req('admin', 'DELETE', `/api/admin/pre-fichas/${f.id}/certidao`)).statusCode, 200)
+      assert.equal((await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}/certidao`)).statusCode, 404)
+      const { rows: hist } = await pool.query(`select observacao from pre_fichas_historico where pre_ficha_id = $1 and observacao like 'Certidão%' order by id`, [f.id])
+      assert.deepEqual(hist.map((h) => h.observacao), ['Certidão de casamento religioso anexada pela equipe.', 'Certidão de casamento religioso removida.'])
+      // com a regra desligada, a certidão fica opcional
+      const m = (await marcaAtual())
+      assert.equal(m.casaisExigeCertidao, true)
+      assert.equal((await req('admin', 'PUT', '/api/admin/marca', { ...m, casaisExigeCertidao: false })).statusCode, 200)
+      try {
+        const outro = await pessoa({ nome: 'Outro Certidão', base: '200100322', camp: campSenior })
+        const conj = await pessoa({ nome: 'Conj Certidão', base: '200100323', camp: campSenior })
+        assert.equal((await inscrever(outro, conj.cpf, { nome: 'Outro Certidão', certidao: null })).statusCode, 201)
+      } finally { await req('admin', 'PUT', '/api/admin/marca', { ...(await marcaAtual()), casaisExigeCertidao: true }) }
     })
 
     test('não exigindo o Sênior: vale qualquer campista como cônjuge e o inscrito não precisa ter feito o Sênior', async () => {
