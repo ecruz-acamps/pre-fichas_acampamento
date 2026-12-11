@@ -3072,11 +3072,24 @@ describe('API', { skip: pular }, () => {
       assert.deepEqual((await req('equipe', 'GET', `/api/admin/pre-fichas/${gil}`)).json().sem_preficha, [])
     })
 
+    test('ficha online do Quadrante: confere se o CPF tem pré-ficha (sem CPF na URL)', async () => {
+      await ficha('Eva Conferência', '12312312399')
+      const conf = (cpf, missao = 101) => api('POST', `/api/integracao/v1/missoes/${missao}/conferir-cpf`, { cpf })
+      const r = await conf('123.123.123-99')
+      assert.equal(r.statusCode, 200)
+      assert.deepEqual(r.json(), { encontrada: true, acampamento_ligado: true, nome: 'Eva Conferência', status: 'aguardando', modalidade: 'juvenil', mesma_modalidade: true })
+      assert.deepEqual((await conf('99988877766')).json(), { encontrada: false, acampamento_ligado: true })
+      assert.equal((await conf('123')).statusCode, 400)
+      assert.equal((await conf('12312312399', 777)).json().mesma_modalidade, null)   // missão sem acampamento ligado
+      assert.equal((await api('POST', '/api/integracao/v1/missoes/101/conferir-cpf', { cpf: '12312312399' }, null)).statusCode, 401)
+    })
+
     test('revogar a chave corta o acesso', async () => {
       assert.equal((await req('admin', 'DELETE', '/api/admin/integracao/chave')).statusCode, 200)
       assert.equal((await api('GET', '/api/integracao/v1/status')).statusCode, 401)
       assert.equal((await req('admin', 'GET', '/api/admin/integracao')).json().chaves.length, 0)
     })
+
   })
 
   // ------------------------------------------------------------------ WhatsApp do acampamento (Evolution API falsa)

@@ -7,6 +7,8 @@
 //   PUT  /api/integracao/v1/missoes/:missaoId/participantes     "Liberar Evangelização": quem está nas fichas da missão
 //                                                               sai da fila (participou, com a tribo); quem saiu das
 //                                                               fichas volta para a fila (só registros feitos pelo Quadrante)
+//   POST /api/integracao/v1/missoes/:missaoId/conferir-cpf      ficha online do Quadrante: o CPF tem pré-ficha? (nome,
+//                                                               status e se é da modalidade do acampamento da missão)
 import { MODALIDADES } from '../../shared/opcoes.js'
 import { transacao } from '../db.js'
 import { carregarMarca } from '../marca.js'
@@ -217,5 +219,30 @@ export default async function rotasIntegracao(app) {
     req.log.info({ missao: id, acampamento: a.id, tirados: relatorio.tiradosDaFila.length,
       voltaram: relatorio.voltaramParaFila.length, naoEncontrados: relatorio.naoEncontrados.length }, 'participantes enviados pelo Quadrante')
     return relatorio
+  })
+
+  // Ficha online do Quadrante: antes de aceitar a ficha, o Quadrante confere se o CPF tem pré-ficha.
+  // CPF vai no corpo (não na URL, para não cair em logs). Devolve só o necessário para a conferência.
+  const ORDEM_STATUS = ['participou', 'confirmado', 'em_contato', 'aguardando', 'retirado', 'desistiu']
+  app.post('/api/integracao/v1/missoes/:missaoId/conferir-cpf', api(120), async (req, reply) => {
+    const id = missaoId(req)
+    const cpf = cpfLimpo(req.body?.cpf)
+    if (!id || !cpf) return reply.code(400).send({ mensagem: 'Missão ou CPF inválido.' })
+    const { rows: [acamp] } = await pool.query('select modalidade from acampamentos where quadrante_missao_id = $1', [id])
+    const { rows } = await pool.query(
+      `select nome_completo, status, modalidade, (cpf = $1) as titular from pre_fichas
+        where cpf = $1 or conjuge_cpf = $1 order by created_at desc, id desc`, [cpf])
+    if (!rows.length) return { encontrada: false, acampamento_ligado: Boolean(acamp) }
+    // prefere a pré-ficha da modalidade do acampamento e, dentro dela, a mais "viva" (fila/confirmada)
+    const peso = (r) => (acamp && r.modalidade === acamp.modalidade ? 0 : 100) + ORDEM_STATUS.indexOf(r.status)
+    const melhor = [...rows].sort((a, b) => peso(a) - peso(b))[0]
+    return {
+      encontrada: true,
+      acampamento_ligado: Boolean(acamp),
+      nome: melhor.titular ? melhor.nome_completo : null,   // CPF do cônjuge: o nome da pré-ficha é o do titular
+      status: melhor.status,
+      modalidade: melhor.modalidade,
+      mesma_modalidade: acamp ? melhor.modalidade === acamp.modalidade : null,
+    }
   })
 }
