@@ -6,6 +6,7 @@ import ConjugePreferencia from './ConjugePreferencia.jsx'
 import ModalidadeFicha from './ModalidadeFicha.jsx'
 import FichaImpressao from './FichaImpressao.jsx'
 import { SeloPreferencia } from './Preferencia.jsx'
+import { prepararCertidao } from '../lib/certidao.js'
 import { ESTADOS_CIVIS, MODALIDADES, SEXOS, STATUS, rotuloDe } from '../../shared/opcoes.js'
 import { calcularIdade, modalidadesCompativeis, formatarData, formatarDataHora, linkWhatsApp, mascaraCep, mascaraCpf, simNao } from '../../shared/util.js'
 
@@ -16,6 +17,50 @@ function Item({ rotulo, children }) {
       <dt>{rotulo}</dt>
       <dd className={vazio ? 'vazio' : ''}>{vazio ? '—' : children}</dd>
     </div>
+  )
+}
+
+/** Certidão de casamento religioso (Casais): ver/baixar e, para quem edita a ficha, anexar, trocar ou remover. */
+function CertidaoCasamento({ f, podeGerir, onMudou }) {
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  const c = f.certidao
+  async function recarregar() { onMudou(await api.get(`/api/admin/pre-fichas/${f.id}`)) }
+  async function anexar(arq) {
+    setErro(''); setEnviando(true)
+    try {
+      const p = await prepararCertidao(arq)
+      await api.put(`/api/admin/pre-fichas/${f.id}/certidao`, { tipo: p.tipo, base64: p.base64 })
+      await recarregar()
+    } catch (e) { setErro(e.dados?.mensagem || e.message || 'Não foi possível anexar.') } finally { setEnviando(false) }
+  }
+  async function remover() {
+    if (!window.confirm('Remover a certidão de casamento desta ficha?')) return
+    setErro('')
+    try { await api.delete(`/api/admin/pre-fichas/${f.id}/certidao`); await recarregar() } catch (e) { setErro(e.dados?.mensagem || 'Não foi possível remover.') }
+  }
+  const url = c ? `/api/admin/pre-fichas/${f.id}/certidao?v=${new Date(c.atualizado_em).getTime()}` : null
+  return (
+    <section className="certidao-casamento">
+      <h3>Certidão de casamento religioso</h3>
+      {c ? (
+        <p>
+          <span className="selo-conta">📄 {c.tipo === 'application/pdf' ? 'PDF' : 'Foto'} anexada</span>{' '}
+          <span className="dica">{c.enviado_por === 'equipe' ? 'pela equipe' : 'pelo participante'} em {formatarDataHora(c.atualizado_em)}</span>
+          <br />
+          <a href={url} target="_blank" rel="noopener noreferrer">{c.tipo === 'application/pdf' ? 'Baixar a certidão (PDF)' : 'Ver a certidão'}</a>
+        </p>
+      ) : <p className="alerta-aviso">Nenhuma certidão anexada.</p>}
+      {podeGerir && (
+        <label className="link inline">
+          {enviando ? 'Enviando…' : c ? 'Trocar o arquivo' : 'Anexar a certidão (PDF ou foto)'}
+          <input type="file" hidden disabled={enviando} accept="application/pdf,.pdf,image/jpeg,image/png,image/heic,image/webp"
+            onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ''; if (a) anexar(a) }} />
+        </label>
+      )}
+      {podeGerir && c && <> · <button className="link inline perigo" onClick={remover}>remover</button></>}
+      {erro && <div className="alerta-erro">{erro}</div>}
+    </section>
   )
 }
 
@@ -221,6 +266,10 @@ export default function Detalhe({ ficha: resumo, marca, usuario, todas = [], pos
 
           <ConjugePreferencia ficha={f} todas={todas} marca={marca}
             podeGerir={!somenteLeitura && ['admin', 'equipe'].includes(usuario?.papel)} onFichaAtualizada={onFichaAtualizada} />
+
+          {(f.modalidade === 'casais' || f.certidao) && (
+            <CertidaoCasamento f={f} podeGerir={!somenteLeitura} onMudou={setCompleta} />
+          )}
 
           {somenteLeitura ? (
             <section className="gestao somente-leitura">
