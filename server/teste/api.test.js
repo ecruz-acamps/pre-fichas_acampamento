@@ -22,6 +22,7 @@ import { enfileirarStatus, iniciarFilaWhatsapp, foneWhatsapp, clienteWhatsapp, v
 import { aplicar, casarTribo, decodificar, desfazer, lerCsv, lerEdicao, lerPlanilha, mapearLinha, planejar, relatorios } from '../importacao.js'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { generateKeyPairSync, createSign, randomUUID } from 'node:crypto'
+const JPEG_TESTE = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAwACgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDLooor50+2CiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=', 'base64')   // 40x48 px
 
 const URL_TESTE = process.env.DATABASE_URL_TESTE
 const pular = !URL_TESTE && 'defina DATABASE_URL_TESTE para rodar os testes de integração'
@@ -1629,7 +1630,7 @@ describe('API', { skip: pular }, () => {
 
   // ------------------------------------------------------------------ foto da conta do participante
   describe('foto da conta', () => {
-    const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAwACgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDLooor50+2CiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=', 'base64')                 // 40x48 px
+    const JPEG = JPEG_TESTE
     const cpfValidoDe = (base) => {
       const d = base.split('').map(Number)
       const dv = (n) => { let t = 0; for (let i = 0; i < n; i++) t += d[i] * (n + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r }
@@ -3082,6 +3083,45 @@ describe('API', { skip: pular }, () => {
       assert.equal((await conf('123')).statusCode, 400)
       assert.equal((await conf('12312312399', 777)).json().mesma_modalidade, null)   // missão sem acampamento ligado
       assert.equal((await api('POST', '/api/integracao/v1/missoes/101/conferir-cpf', { cpf: '12312312399' }, null)).statusCode, 401)
+    })
+
+    test('fotos para o Quadrante: casa pelo CPF ou pelo nome + telefone (sem ambiguidade) e entrega o JPEG', async () => {
+      const conta = async (cpf, nome, telefone, foto = true) => {
+        const { rows: [p] } = await pool.query(
+          `insert into participantes (cpf, email, nome, dados) values ($1, $2, $3, $4) returning id`,
+          [cpf, `${cpf}@quadrante.teste`, nome, { telefone }])
+        if (foto) await pool.query('insert into participantes_fotos (participante_id, dados) values ($1, $2)', [p.id, JPEG_TESTE])
+        return Number(p.id)
+      }
+      const ana = await conta('45645645601', 'Ana Lúcia Prado', '(48) 99876-1111')
+      await conta('45645645602', 'Sem Foto Nenhuma', '48 99876-2222', false)
+      await conta('45645645603', 'José Repetido', '48 99876-3333')
+      await conta('45645645604', 'Jose Repetido', '(48) 9876-3333')   // mesmo nome e telefone: ambíguo
+      const bia = await conta('45645645605', 'Beatriz Souza', '48 99876-5555')
+      const consultar = (pessoas) => api('POST', '/api/integracao/v1/fotos/consultar', { pessoas })
+      const r = await consultar([
+        { ref: 1, cpf: '456.456.456-01', nome: 'outro nome', telefone: '' },       // CPF manda
+        { ref: 2, cpf: '45645645602' },                                            // conta sem foto
+        { ref: 3, nome: 'JOSE REPETIDO', telefone: '48998763333' },                // ambíguo: não devolve
+        { ref: 4, nome: 'BEATRIZ SOUZA', telefone: '+55 (48) 9 9876-5555' },       // sem CPF: nome + telefone
+        { ref: 5, nome: 'BEATRIZ SOUZA', telefone: '48 91111-0000' },              // nome igual, telefone outro
+        { ref: 6, cpf: '99999999999' },
+        { nome: 'sem ref' },
+      ])
+      assert.equal(r.statusCode, 200, r.body)
+      const fotos = r.json().fotos
+      assert.deepEqual(fotos.map((f) => [f.ref, f.id, f.por]), [[1, ana, 'cpf'], [4, bia, 'nome_telefone']])
+      assert.ok(fotos.every((f) => f.versao > 0))
+      const img = await api('GET', `/api/integracao/v1/fotos/${ana}`)
+      assert.equal(img.statusCode, 200)
+      assert.equal(img.headers['content-type'], 'image/jpeg')
+      assert.equal(img.headers['cache-control'], 'private, no-cache')
+      assert.ok(img.rawPayload.equals(JPEG_TESTE))
+      assert.equal((await api('GET', '/api/integracao/v1/fotos/999999')).statusCode, 404)
+      assert.equal((await api('GET', '/api/integracao/v1/fotos/abc')).statusCode, 400)
+      assert.equal((await consultar('x')).statusCode, 400)
+      assert.equal((await api('GET', `/api/integracao/v1/fotos/${ana}`, undefined, null)).statusCode, 401)
+      assert.equal((await api('POST', '/api/integracao/v1/fotos/consultar', { pessoas: [] }, null)).statusCode, 401)
     })
 
     test('revogar a chave corta o acesso', async () => {

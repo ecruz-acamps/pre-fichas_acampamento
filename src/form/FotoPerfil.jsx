@@ -43,7 +43,7 @@ export default function FotoPerfil({ urlAtual = null, onChange, rotulo = 'Sua fo
         </div>
       </div>
       {erro && <span className="erro-campo" role="alert">{erro}</span>}
-      <small className="dica">Serve para a equipe identificar você. Só o acampamento vê a sua foto, e você pode trocar ou remover quando quiser.</small>
+      <small className="dica">Serve para a equipe identificar você. Só o acampamento vê a sua foto (a equipe aqui e os coordenadores dos servos no Quadrante), e você pode trocar ou remover quando quiser.</small>
     </div>
   )
 }

@@ -9,15 +9,20 @@
 //                                                               fichas volta para a fila (só registros feitos pelo Quadrante)
 //   POST /api/integracao/v1/missoes/:missaoId/conferir-cpf      ficha online do Quadrante: o CPF tem pré-ficha? (nome,
 //                                                               status e se é da modalidade do acampamento da missão)
+//   POST /api/integracao/v1/fotos/consultar                     quais pessoas do Quadrante têm foto na conta daqui
+//                                                               (pelo CPF; sem CPF, pelo nome + telefone, se só um casar)
+//   GET  /api/integracao/v1/fotos/:id                           a foto (JPEG) de uma conta devolvida na consulta
 import { MODALIDADES } from '../../shared/opcoes.js'
 import { transacao } from '../db.js'
 import { carregarMarca } from '../marca.js'
 import { licencaAtivada } from '../licenca.js'
 import { casarTribo } from '../importacao.js'
-import { chaveDoCabecalho, cpfLimpo, gerarChave, hashChave, triboSemPrefixo } from '../integracao.js'
+import { chaveDoCabecalho, cpfLimpo, gerarChave, hashChave, nomeComparavel, telefoneFinal, triboSemPrefixo } from '../integracao.js'
+import { cabecalhosFoto, lerFoto } from '../foto.js'
 import { nomeAcampamento, registrarParticipacao, removerParticipacao, validarAcampamento } from './acampamentos.js'
 
 const MAX_PARTICIPANTES = 3000
+const MAX_PESSOAS_FOTO = 5000
 const NOTA = ' (pelo Quadrante)'
 
 export default async function rotasIntegracao(app) {
@@ -244,5 +249,47 @@ export default async function rotasIntegracao(app) {
       modalidade: melhor.modalidade,
       mesma_modalidade: acamp ? melhor.modalidade === acamp.modalidade : null,
     }
+  })
+  // ---------------------------------------------------------------- fotos dos servos (Quadrante)
+  // O Quadrante manda as pessoas dele (ref = id lá, CPF, nome, telefone) e recebe só as que têm foto na conta daqui.
+  // Pelo CPF da conta; sem CPF, pelo nome igual (sem acento) E mesmo telefone, e só se uma única conta casar.
+  app.post('/api/integracao/v1/fotos/consultar', { ...api(30), bodyLimit: 2 * 1024 * 1024 }, async (req, reply) => {
+    const pessoas = req.body?.pessoas
+    if (!Array.isArray(pessoas) || pessoas.length > MAX_PESSOAS_FOTO) {
+      return reply.code(400).send({ mensagem: `Envie a lista "pessoas" (até ${MAX_PESSOAS_FOTO}).` })
+    }
+    const { rows } = await pool.query(
+      `select p.id, p.cpf, coalesce(p.nome, p.dados->>'nome_completo') as nome, p.dados->>'telefone' as telefone,
+              (extract(epoch from pf.atualizado_em) * 1000)::bigint as versao
+         from participantes p join participantes_fotos pf on pf.participante_id = p.id`)
+    const porCpf = new Map(rows.map((r) => [r.cpf, r]))
+    const porNomeTel = new Map()
+    for (const r of rows) {
+      const tel = telefoneFinal(r.telefone); const nome = nomeComparavel(r.nome)
+      if (!tel || !nome) continue
+      const k = `${nome}|${tel}`
+      porNomeTel.set(k, porNomeTel.has(k) ? null : r)   // null = mais de uma conta: ambíguo, não usa
+    }
+    const fotos = []
+    for (const p of pessoas) {
+      const ref = typeof p?.ref === 'number' || typeof p?.ref === 'string' ? p.ref : null
+      if (ref === null) continue
+      const cpf = cpfLimpo(p.cpf)
+      let achou = cpf ? porCpf.get(cpf) : undefined
+      if (!achou) {
+        const tel = telefoneFinal(p.telefone); const nome = nomeComparavel(p.nome)
+        if (tel && nome) achou = porNomeTel.get(`${nome}|${tel}`) ?? undefined
+      }
+      if (achou) fotos.push({ ref, id: Number(achou.id), versao: Number(achou.versao), por: cpf && porCpf.get(cpf) ? 'cpf' : 'nome_telefone' })
+    }
+    return { fotos }
+  })
+
+  app.get('/api/integracao/v1/fotos/:id', api(600), async (req, reply) => {
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ mensagem: 'Foto inválida.' })
+    const f = await lerFoto(pool, id)
+    if (!f) return reply.code(404).send({ mensagem: 'Sem foto.' })
+    return cabecalhosFoto(reply, f.atualizado_em).send(f.dados)
   })
 }

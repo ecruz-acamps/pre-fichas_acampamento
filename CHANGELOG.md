@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 2.44.0 — Quadrante: fotos dos servos
+
+- O **Quadrante** passa a mostrar a **foto da conta** de quem serve, para a equipe reconhecer os servos pelo rosto e não só pelo nome. Ele pergunta aqui quem tem foto e busca só essas.
+- A pessoa é encontrada pelo **CPF** da conta. Sem CPF no Quadrante, vale o **nome igual e o mesmo telefone**, e só quando uma única conta casa (duas contas com o mesmo nome e telefone não trazem foto nenhuma).
+- Só o servidor do Quadrante, com a chave de integração, consulta e baixa as fotos. Quem remove a foto da conta deixa de aparecer lá na próxima atualização.
+- Na tela da conta, o aviso da foto passa a dizer que a equipe e os coordenadores do acampamento (no Quadrante) também a veem.
+
 ## 2.43.0 — Quadrante: conferência de CPF da ficha online
 
 - O **Quadrante** passa a ter a ficha de inscrição online. Antes de aceitar a ficha, ele pergunta aqui se o **CPF tem pré-ficha** e se ela é da mesma modalidade do acampamento. Só volta o necessário para essa conferência (nome, situação e modalidade da pré-ficha); o CPF vai no corpo da requisição, nunca no endereço.
