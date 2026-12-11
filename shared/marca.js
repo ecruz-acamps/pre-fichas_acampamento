@@ -39,6 +39,8 @@ export const MARCA_PADRAO = {
   preferenciaConjuge: true,
   // Modalidade Casais: os DOIS precisam ter feito o Sênior? (depende da regra de cada acampamento)
   casaisExigeSenior: true,
+  // Modalidade Casais: a certidão de casamento religioso é obrigatória na inscrição?
+  casaisExigeCertidao: true,
   coordenadorVeTudo: false,      // coordenador de núcleo só CONSULTA as fichas de fora do seu núcleo (alterar continua só no núcleo dele)
   cadastroEquipe: true,          // permite que coordenadores/equipe se cadastrem sozinhos (ficam pendentes até um admin liberar)
   // Área do participante: mostrar a posição na fila (desligado = mostra só a situação)
@@ -103,6 +105,7 @@ export function validarMarca(entrada) {
   }
 
   if (bruto.casaisExigeSenior !== undefined) m.casaisExigeSenior = bruto.casaisExigeSenior === true
+  if (bruto.casaisExigeCertidao !== undefined) m.casaisExigeCertidao = bruto.casaisExigeCertidao === true
   if (bruto.cadastroEquipe !== undefined) m.cadastroEquipe = bruto.cadastroEquipe === true
   if (bruto.coordenadorVeTudo !== undefined) m.coordenadorVeTudo = bruto.coordenadorVeTudo === true
   if (bruto.preferenciaConjuge !== undefined) m.preferenciaConjuge = bruto.preferenciaConjuge === true

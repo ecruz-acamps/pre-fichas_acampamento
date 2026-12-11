@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 2.42.0 — Casais: certidão de casamento religioso
+
+- Na inscrição da modalidade **Casais** aparece o campo **Certidão de casamento religioso**, em PDF ou foto (JPG/PNG), de até 4 MB. A foto é reduzida no próprio celular e sai sem os dados da câmera.
+- Por padrão a certidão é **obrigatória**. Em **Configurações → Modalidade Casais** dá para deixá-la opcional.
+- Na ficha do painel, a seção **Certidão de casamento religioso** mostra se há arquivo, quem enviou e quando, com o link **Ver/Baixar**. Quem pode editar a ficha também consegue anexar, trocar ou remover (por exemplo, quando o casal entrega a certidão em papel). Tudo fica no histórico da ficha.
+- Segurança: só quem pode ver a ficha abre o arquivo. O servidor confere de novo se o arquivo é mesmo um PDF ou um JPG e apaga os metadados da foto. O PDF é sempre baixado e nunca aberto como página. A certidão é apagada junto com a pré-ficha.
+
 ## 2.41.1 — Correção: Abrir ficha nas Pendências
 
 - **Pendências da importação → Para conferir:** clicar em **Abrir ficha** deixava a tela branca. Agora a ficha abre normalmente.

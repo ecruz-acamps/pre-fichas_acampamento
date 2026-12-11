@@ -8,7 +8,7 @@ import { carregarMarca, TextoMarca } from '../lib/marca.jsx'
 import { ajustarCor, corTextoSobre } from '../../shared/marca.js'
 
 const CAMPOS_EXPORTADOS = ['nome', 'nomeCurto', 'corPrimaria', 'whatsapp', 'email', 'instagram', 'site',
-  'tituloFormulario', 'textoFormulario', 'mensagemSucesso', 'termos', 'tribos', 'recusasParaFimDaFila', 'edicoesPreferenciaConjuge', 'preferenciaConjuge', 'casaisExigeSenior', 'cadastroEquipe', 'coordenadorVeTudo', 'mostrarPosicaoFila', 'avisosStatus', 'whatsappStatus', 'whatsappLimiteDia', 'whatsappPosicao', 'whatsappMarcos', 'impressaoTitulo', 'impressaoSubtitulo', 'impressaoTextoDireita']
+  'tituloFormulario', 'textoFormulario', 'mensagemSucesso', 'termos', 'tribos', 'recusasParaFimDaFila', 'edicoesPreferenciaConjuge', 'preferenciaConjuge', 'casaisExigeSenior', 'casaisExigeCertidao', 'cadastroEquipe', 'coordenadorVeTudo', 'mostrarPosicaoFila', 'avisosStatus', 'whatsappStatus', 'whatsappLimiteDia', 'whatsappPosicao', 'whatsappMarcos', 'impressaoTitulo', 'impressaoSubtitulo', 'impressaoTextoDireita']
 
 /** Publicação na internet pela Cloudflare: o administrador liga ou desliga. */
 function Publicacao({ nomeCurto }) {
@@ -464,6 +464,14 @@ export default function Configuracoes({ marca, onSalvar }) {
                 onChange={(e) => setM({ ...m, casaisExigeSenior: e.target.value === 'sim' })}>
                 <option value="sim">Sim: os dois precisam ter feito o Sênior</option>
                 <option value="nao">Não: não é obrigatório</option>
+              </select>
+            </Campo>
+            <Campo id="cfg-certidao" rotulo="A certidão de casamento religioso é obrigatória na inscrição de Casais?"
+              dica="Sim: a inscrição de Casais só é enviada com a certidão anexada (PDF ou foto). Não: o campo aparece, mas a pessoa pode enviar sem. A equipe também pode anexar a certidão pela ficha.">
+              <select id="cfg-certidao" value={m.casaisExigeCertidao === false ? 'nao' : 'sim'}
+                onChange={(e) => setM({ ...m, casaisExigeCertidao: e.target.value === 'sim' })}>
+                <option value="sim">Sim: obrigatória</option>
+                <option value="nao">Não: opcional</option>
               </select>
             </Campo>
           </section>

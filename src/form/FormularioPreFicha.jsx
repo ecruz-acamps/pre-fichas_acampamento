@@ -1,3 +1,4 @@
+import { prepararCertidao } from '../lib/certidao.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { buscarCep } from '../lib/cep.js'
@@ -74,6 +75,8 @@ export default function FormularioPreFicha({ marca, modo = 'anonimo', inicial = 
   const cadastro = modo === 'cadastro'
   const [conta, setConta] = useState({ cpf: '', senha: '', confirmar: '' })   // acesso (só no modo cadastro)
   const [foto, setFoto] = useState(null)
+  const [certidao, setCertidao] = useState(null)   // { tipo, base64, nome, tamanho } (só Casais)
+  const [certidaoStatus, setCertidaoStatus] = useState('')
   const [f, setF] = useState(() => ({ ...INICIAL, ...(inicial ?? {}), aceites: [], website: '' }))
   const [erros, setErros] = useState({})
   const [enviando, setEnviando] = useState(false)
@@ -155,6 +158,7 @@ export default function FormularioPreFicha({ marca, modo = 'anonimo', inicial = 
       if (conta.senha.length < 8) e.senha = 'A senha deve ter pelo menos 8 caracteres.'
       if (conta.confirmar !== conta.senha) e.confirmar = 'As senhas não conferem.'
     }
+    if (!editar && f.modalidade === 'casais' && !certidao && marca.casaisExigeCertidao !== false) e.certidao = 'Anexe a certidão de casamento religioso.'
     setErros(e)
     const primeiro = Object.keys(e).find((k) => e[k])
     if (primeiro) {
@@ -171,7 +175,7 @@ export default function FormularioPreFicha({ marca, modo = 'anonimo', inicial = 
         // conta + inscrição de uma vez; o e-mail da ficha é o login. A foto (opcional) vai logo depois, já com a conta criada.
         await api.post('/api/conta/cadastro', { cpf: conta.cpf, senha: conta.senha, ficha: f, ...(marca.captcha ? { captcha: captchaToken } : {}) })
         if (foto) await api.enviarArquivo('/api/conta/foto', foto).catch(() => {})
-      } else if (modo === 'nova') await api.post('/api/conta/pre-ficha', f)
+      } else if (modo === 'nova') await api.post('/api/conta/pre-ficha', f.modalidade === 'casais' && certidao ? { ...f, certidao: { tipo: certidao.tipo, base64: certidao.base64 } } : f)
       else await api.post('/api/pre-fichas', marca.captcha ? { ...f, captcha: captchaToken } : f)
     } catch (err) {
       setEnviando(false)
@@ -456,6 +460,28 @@ export default function FormularioPreFicha({ marca, modo = 'anonimo', inicial = 
             dica={`O cônjuge precisa já ser campista cadastrado no sistema${marca.casaisExigeSenior !== false ? ' e ter feito o Sênior' : ''}. Se ele(a) não for encontrado(a), a inscrição é recusada.`}>
             <input id="conjuge_cpf" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={f.conjuge_cpf}
               onChange={(e) => set('conjuge_cpf')(mascaraCpf(e.target.value))} maxLength={14} />
+          </Campo>
+        )}
+        {f.modalidade === 'casais' && !editar && (
+          <Campo id="certidao" rotulo="Certidão de casamento religioso" obrigatorio={marca.casaisExigeCertidao !== false} erro={erros.certidao}
+            dica="Envie em PDF ou tire uma foto nítida da certidão inteira (JPG ou PNG). Até 4 MB. Só a coordenação do acampamento vê o arquivo.">
+            <input id="certidao" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/heic,image/webp"
+              onChange={async (e) => {
+                const arq = e.target.files?.[0]
+                setCertidao(null); setErros((a) => ({ ...a, certidao: undefined }))
+                if (!arq) { setCertidaoStatus(''); return }
+                setCertidaoStatus('Preparando o arquivo…')
+                try {
+                  const c = await prepararCertidao(arq)
+                  setCertidao(c)
+                  setCertidaoStatus(`✓ ${c.tipo === 'application/pdf' ? 'PDF' : 'Foto'} pronto para enviar (${Math.max(1, Math.round(c.tamanho / 1024))} KB).`)
+                } catch (err) {
+                  e.target.value = ''
+                  setCertidaoStatus('')
+                  setErros((a) => ({ ...a, certidao: err.message }))
+                }
+              }} />
+            {certidaoStatus && <small className="dica">{certidaoStatus}</small>}
           </Campo>
         )}
       </section>
