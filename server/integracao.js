@@ -23,5 +23,15 @@ export function cpfLimpo(cpf) {
   return d.length === 11 ? d : null
 }
 
+/** Nome para comparar entre os sistemas: sem acento, sem pontuação, minúsculo e com espaços simples. */
+export const nomeComparavel = (nome) =>
+  String(nome ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** Os 8 últimos dígitos do telefone (ignora DDI, DDD e o 9 na frente), ou null se tiver menos de 8. */
+export function telefoneFinal(tel) {
+  const d = String(tel ?? '').replace(/\D/g, '')
+  return d.length >= 8 ? d.slice(-8) : null
+}
+
 /** "TRIBO AZUL" (Quadrante) → "AZUL", para casar com as tribos cadastradas aqui. */
 export const triboSemPrefixo = (nome) => String(nome ?? '').replace(/^\s*tribo\s+/i, '').trim()
