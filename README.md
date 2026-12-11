@@ -361,7 +361,7 @@ Para manter um servidor existente na 1.0, veja a seção 11g do [manual de insta
 - Em **Configurações → Integração com o Quadrante**, o administrador gera a chave (aparece uma vez) e cola no Quadrante, em **Configurações › Pré-fichas**.
 - Cada missão criada ou editada no Quadrante cria ou atualiza aqui o acampamento de mesmo número e modalidade (um já cadastrado à mão é ligado, sem duplicar).
 - O botão **"QUADRANTE OK - Liberar Evangelização"** do Quadrante tira da fila os neocampistas da missão pelo **CPF**, registrando o acampamento e a **tribo**; quem sai das fichas da missão volta para a fila como **Confirmado** no reenvio. Registros feitos à mão aqui nunca são desfeitos pelo Quadrante.
-- API em `/api/integracao/v1` (`status`, `missoes/:id`, `missoes/:id/participantes`) com `Authorization: Bearer <chave>`.
+- API em `/api/integracao/v1` (`status`, `missoes/:id`, `missoes/:id/participantes`, `missoes/:id/conferir-cpf`) com `Authorization: Bearer <chave>`.
 
 **Fila de espera (painel)**
 - Fila por modalidade com a **posição**, filtros (núcleo, cidade, bairro, status, preferência), busca (inclusive por CPF), selos (🔑 tem conta, possível duplicado, ★ preferência, recusas), WhatsApp direto e exportação CSV.

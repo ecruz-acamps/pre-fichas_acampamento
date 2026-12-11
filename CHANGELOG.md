@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 2.42.0 — Quadrante: conferência de CPF da ficha online
+
+- O **Quadrante** passa a ter a ficha de inscrição online. Antes de aceitar a ficha, ele pergunta aqui se o **CPF tem pré-ficha** e se ela é da mesma modalidade do acampamento. Só volta o necessário para essa conferência (nome, situação e modalidade da pré-ficha); o CPF vai no corpo da requisição, nunca no endereço.
+
 ## 2.41.1 — Correção: Abrir ficha nas Pendências
 
 - **Pendências da importação → Para conferir:** clicar em **Abrir ficha** deixava a tela branca. Agora a ficha abre normalmente.
