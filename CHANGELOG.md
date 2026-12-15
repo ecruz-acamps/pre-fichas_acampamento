@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 2.45.0 — VPN removida
+
+- O sistema não tem mais a VPN (FortiClient). O painel central continua abrindo pelo endereço HTTPS dele, com senha + código do autenticador.
+- Saíram: o cartão **VPN do servidor** da aba Configurações do painel central, as ações de VPN (configurar, reconectar, trocar senha, desligar, liberar SSH), o script `vpn-fortinet.sh` e as perguntas de VPN no instalador.
+- **Limpeza automática:** depois de atualizar o painel central, na coleta seguinte (em até 1 minuto), o servidor que tinha a VPN desliga a reconexão automática, desinstala o FortiClient e apaga o usuário `prefichas-vpn` e os arquivos da VPN (inclusive a senha guardada). O firewall não é alterado: a porta 22 fica como está.
+
 ## 2.44.0 — Quadrante: fotos dos servos
 
 - O **Quadrante** passa a mostrar a **foto da conta** de quem serve, para a equipe reconhecer os servos pelo rosto e não só pelo nome. Ele pergunta aqui quem tem foto e busca só essas.

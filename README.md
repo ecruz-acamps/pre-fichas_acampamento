@@ -12,7 +12,7 @@ rede local**.
 |---|---|
 | **`/`** | Participante: criar conta, fazer a pré-ficha, acompanhar e atualizar os dados (funciona no celular) |
 | **`/admin/`** | Equipe do acampamento: fila, fichas, acampamentos, núcleos, usuários e configurações |
-| **Painel central** (`:9090`, só pela VPN) | Responsável pela VM: cria e atualiza os acampamentos do servidor |
+| **Painel central** (endereço HTTPS próprio, com senha + autenticador) | Responsável pela VM: cria e atualiza os acampamentos do servidor |
 
 > 📘 **Como usar:** [`docs/MANUAL-DE-USO.md`](docs/MANUAL-DE-USO.md) ·
 > 🛠️ **Instalação detalhada:** [`docs/INSTALACAO.md`](docs/INSTALACAO.md) ·
@@ -33,7 +33,6 @@ rede local**.
 - **Painel central da VM:** cria acampamentos pelo navegador, mostra a situação de cada um e do servidor, atualiza um ou todos, faz backup e mantém uma auditoria.
 - **Vários acampamentos na mesma VM**, de forma **híbrida**: cada um pode ser publicado pela Cloudflare, direto ou só na rede local.
 - **Instalador com ordem de implantação:** 1) painel central, que prepara a VM; 2) acampamentos.
-- **VPN FortiClient (SSL-VPN)** para administrar um servidor remoto e fechar a porta 22.
 - **Ficha impressa** no formato de pré-inscrição, com cabeçalho personalizável.
 - **Performance:** a fila com 20 mil fichas abre em 1 s, antes levava 22 s.
 
@@ -58,17 +57,16 @@ curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/pre-fichas_acampamento
 Escolha **1) Painel central**. O instalador prepara a VM:
 
 1. instala o Docker e as ferramentas;
-2. **VPN FortiClient**, para acessar o painel e o servidor remotamente (opcional);
-3. **Cloudflare**: domínio base e token da API, para os acampamentos publicados pelo túnel;
-4. **Let's Encrypt**: e-mail para os certificados dos acampamentos diretos;
-5. **E-mail de envio** (Gmail com senha de app), usado no "Esqueci minha senha" de cada acampamento;
-6. **Painel central**: cria o seu usuário e mostra **a senha e a chave do autenticador uma única vez**.
+2. **Cloudflare**: domínio base e token da API, para os acampamentos publicados pelo túnel;
+3. **Let's Encrypt**: e-mail para os certificados dos acampamentos diretos;
+4. **E-mail de envio** (Gmail com senha de app), usado no "Esqueci minha senha" de cada acampamento;
+5. **Painel central**: cria o seu usuário e mostra **a senha e a chave do autenticador uma única vez**.
 
-As etapas 2 a 5 podem ser puladas com ENTER e configuradas depois. O **token da Cloudflare**, por exemplo, pode ser colado a qualquer momento na aba **Configurações** do painel central, sem reinstalar.
+As etapas 2 a 4 podem ser puladas com ENTER e configuradas depois. O **token da Cloudflare**, por exemplo, pode ser colado a qualquer momento na aba **Configurações** do painel central, sem reinstalar.
 
 ### Passo 2 — Acampamentos
 
-Abra o painel (no endereço HTTPS informado na instalação, por exemplo `https://painel.seudominio.com.br`, **sem VPN**; ou
+Abra o painel (no endereço HTTPS informado na instalação, por exemplo `https://painel.seudominio.com.br`; ou
 `http://IP-DA-VM:9090` na rede interna), entre com a senha e o código do autenticador e use a aba
 **Nova instância**: nome, publicação, administrador e chave de ativação (opcional). A criação leva alguns
 minutos. Ao final aparece o endereço e a **senha temporária** do administrador do acampamento.
@@ -100,27 +98,12 @@ A publicação pela Cloudflare pode ser **ligada e desligada depois** no painel 
 | Sentido | Porta | Para quê |
 |---|---|---|
 | Entrada | **TCP 80 e 443** (UDP 443 opcional) | Acampamentos **diretos**: site com HTTPS e emissão do certificado. Não é necessário se todos forem pela Cloudflare. |
-| Entrada | TCP 22 | SSH, **somente do IP do administrador ou pela VPN**. Pode ser fechada depois da instalação (veja abaixo). |
-| Entrada | TCP 9090 | Painel central, **somente a partir das redes da VPN**. Nunca libere para a internet. |
+| Entrada | TCP 22 | SSH, de preferência **somente do IP do administrador**. |
+| Entrada | TCP 9090 | Painel central sem domínio, **somente a partir da rede interna**. Nunca libere para a internet (pela internet, use o endereço HTTPS do painel). |
 | Saída | TCP 443 | GitHub e imagem pronta (atualizações), Let's Encrypt, Cloudflare, ViaCEP |
 | Saída | TCP 465/587 | E-mail de recuperação de senha |
-| Saída | TCP (porta do SSL-VPN) | VPN SSL com o FortiGate |
 
 **Nunca libere** 5432 (banco de dados) nem 3000+ (aplicações). Eles atendem só dentro da VM.
-
-### Servidor remoto: VPN e porta 22 fechada
-
-```bash
-sudo /opt/prefichas-gerenciador/scripts/vpn-fortinet.sh configurar   # FortiClient VPN + perfil SSL-VPN + reconexão
-sudo /opt/prefichas-gerenciador/scripts/vpn-fortinet.sh status
-sudo /opt/prefichas-gerenciador/scripts/vpn-fortinet.sh fechar-ssh   # 22 só pela VPN (recusa se a VPN estiver fora)
-```
-
-- A instalação do FortiClient confere a assinatura do repositório oficial da Fortinet.
-- Só as redes internas passam pelo túnel; o site continua saindo pela internet normal.
-- Emergência (VPN fora e SSH fechado): pelo console da VM, rode `vpn-fortinet.sh abrir-ssh`.
-
-Detalhes e o que pedir ao analista de segurança: [manual de instalação](docs/INSTALACAO.md), seção 11d.
 
 ### Versões
 
@@ -381,7 +364,6 @@ Para manter um servidor existente na 1.0, veja a seção 11g do [manual de insta
 - **Ativação por chave** (`XXX-0000`) e **auditoria** de tudo o que é feito.
 
 **Painel central da VM** (versão 2.0)
-- **Aba Configurações, VPN (FortiClient):** mostra a configuração (perfil, usuário, redes, IP do servidor na VPN, versão do FortiClient, reconexão automática) e a situação do túnel; **Reconectar** e editar perfil/redes/usuário pelo painel. A instalação, a criação do perfil e o fechamento da porta 22 ficam só no terminal.
 - **Aba Configurações, Cloudflare:** cola o **token da Cloudflare** e o domínio, sem reinstalar; o servidor confere o token e ele nunca mais aparece em tela, auditoria ou log.
 - Mostra todas as instâncias (endereço, publicação, no ar ou fora, versão, memória, porta) e o servidor (CPU, memória, disco, proxy).
 - **Nova instância** pelo navegador; **Atualizar**, **Backup** e **Atualizar todas**; atualizar o próprio painel; tarefas com andamento ao vivo; auditoria.
@@ -401,8 +383,8 @@ Para manter um servidor existente na 1.0, veja a seção 11g do [manual de insta
 - **Importação de pré-fichas de uma planilha CSV** (`scripts/importar-fichas.sh`): simulação com relatório, quarentena do que for duvidoso, data original da pré-ficha mantida, histórico de acampamentos vira participação e o lote pode ser desfeito.
 - **Coordenadores e equipe se cadastram sozinhos** ("Quero me cadastrar"): ficam sem acesso até o administrador liberar, escolhendo papel e núcleos; há um interruptor em Configurações.
 - **Foto opcional** na conta do participante (câmera ou galeria; reduzida e limpa de EXIF/GPS), visível à equipe no detalhe e na ficha impressa.
-- "Esqueci minha senha" também para administradores/equipe do acampamento e para o painel central (link por e-mail com validade de 1 hora, uso único e, com as duas etapas ativas, o código do aplicativo continua obrigatório). No painel central a senha também pode ser trocada direto na tela com o código do autenticador (sem e-mail e sem VPN). O servidor de e-mail é configurado pela interface do painel central.
-- O painel central pode abrir pela internet em HTTPS (porta 443, **sem VPN**), protegido por senha + autenticador obrigatório, bloqueio por usuário e por IP, cookie `Secure` e HSTS; ele **não executa nada sozinho**: um executor do sistema valida cada pedido antes de agir.
+- "Esqueci minha senha" também para administradores/equipe do acampamento e para o painel central (link por e-mail com validade de 1 hora, uso único e, com as duas etapas ativas, o código do aplicativo continua obrigatório). No painel central a senha também pode ser trocada direto na tela com o código do autenticador (sem e-mail). O servidor de e-mail é configurado pela interface do painel central.
+- O painel central pode abrir pela internet em HTTPS (porta 443), protegido por senha + autenticador obrigatório, bloqueio por usuário e por IP, cookie `Secure` e HSTS; ele **não executa nada sozinho**: um executor do sistema valida cada pedido antes de agir.
 - Banco e aplicações não ficam expostos; imagens enviadas são conferidas (SVG com script é recusado); dados pessoais na impressão e na exportação seguem as boas práticas da LGPD descritas no manual.
 
 **Performance** (medido com 20 mil fichas)
@@ -441,7 +423,6 @@ docker compose exec app node server/cli.js participantes importar contas.csv
 # Servidor
 sudo /opt/prefichas-gerenciador/scripts/proxy-compartilhado.sh listar   # domínios diretos
 sudo docker logs prefichas-proxy --tail 50                              # certificados / HTTPS
-sudo /opt/prefichas-gerenciador/scripts/vpn-fortinet.sh status          # VPN
 
 # Usuários do painel central
 G=/var/lib/prefichas-gerenciador; C=/opt/prefichas-gerenciador/gerenciador
@@ -518,7 +499,7 @@ gerenciador/                   painel central da VM (servidor, interface, CLI de
 marcas/                        modelo de identidade (.json + logo)
 deploy/                        Caddyfile, Caddyfile.multi, nginx.conf, serviço systemd
 scripts/                       instalação, atualização, backup, proxy compartilhado, Cloudflare,
-                               VPN (FortiClient), executor e instalador do painel central
+                               executor e instalador do painel central
 instalar.sh                    instalador de um comando (painel central ou acampamento)
 docs/                          manual de uso, manual de instalação, análises de performance
 .github/workflows/imagem.yml   gera a imagem pronta a cada mudança na main

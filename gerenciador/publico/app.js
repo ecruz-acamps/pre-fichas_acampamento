@@ -63,7 +63,7 @@ function telaEsqueci() {
     try { await api('POST', '/api/redefinir-mfa', { email: d.email, codigo: d.codigo, senha: d.senha }); telaSenhaAlterada() } catch (err) { aviso.append(h('div', { class: 'alerta erro' }, err.message)) }
   } },
   h('h1', {}, 'Esqueci minha senha'),
-  h('p', { class: 'dica' }, 'Informe o seu e-mail, o código ATUAL do aplicativo autenticador e a senha nova. Não precisa de e-mail nem de VPN. Depois de trocar, você sai de todos os aparelhos.'),
+  h('p', { class: 'dica' }, 'Informe o seu e-mail, o código ATUAL do aplicativo autenticador e a senha nova. Não precisa de e-mail. Depois de trocar, você sai de todos os aparelhos.'),
   h('div', { class: 'campo' }, h('label', { for: 'em' }, 'E-mail'), h('input', { id: 'em', name: 'email', type: 'email', required: true, autocomplete: 'username' })),
   h('div', { class: 'campo' }, h('label', { for: 'cc' }, 'Código do autenticador'), h('input', { id: 'cc', name: 'codigo', inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: '6', required: true, autocomplete: 'one-time-code' })),
   h('div', { class: 'campo' }, h('label', { for: 'n1' }, 'Senha nova (mínimo 12 caracteres)'), h('input', { id: 'n1', name: 'senha', type: 'password', required: true, minlength: '12', maxlength: '200', autocomplete: 'new-password' })),
@@ -544,7 +544,6 @@ async function telaConfiguracoes(area) {
   area.append(form, h('p', { class: 'dica' }, cfg.atualizado_em ? `Último token guardado em ${dataHora(cfg.atualizado_em)}.` : ''))
   cartaoTunel(area, conf.tunel ?? {})
   cartaoEmail(area, conf.email ?? {})
-  await cartaoVpn(area)
 }
 
 // Túnel único da Cloudflare: todos os acampamentos publicados pela Cloudflare usam o mesmo túnel (um só cloudflared).
@@ -612,71 +611,6 @@ function cartaoEmail(area, e) {
   area.append(form, h('p', { class: 'dica' }, e.atualizado_em ? `Último servidor de e-mail guardado em ${dataHora(e.atualizado_em)}.` : ''))
 }
 
-// VPN do servidor (FortiClient): configuração, situação e reconexão. A senha e a chave (PSK) ficam só no FortiClient.
-// Formulário completo da VPN (SSL-VPN): instala o FortiClient se faltar, cria o perfil, conecta e liga a reconexão.
-function formVpnSsl(v) {
-  const aviso = h('div'), erros = {}
-  const campo = (k, rotulo, input, dica) => h('div', { class: 'campo' }, h('label', { for: `vpn-ssl-${k}` }, rotulo), input, dica && h('span', { class: 'dica' }, dica), erros[k] = h('span', { class: 'erro-campo' }))
-  const gateway = h('input', { id: 'vpn-ssl-gateway', value: v.gateway || '', placeholder: 'vpn.empresa.com.br', maxlength: '253', spellcheck: 'false', autocomplete: 'off' })
-  const porta = h('input', { id: 'vpn-ssl-porta', type: 'number', min: '1', max: '65535', value: v.porta || '443' })
-  const usuario = h('input', { id: 'vpn-ssl-usuario', value: v.usuario || '', maxlength: '128', spellcheck: 'false', autocomplete: 'off' })
-  const senha = h('input', { id: 'vpn-ssl-senha', type: 'password', maxlength: '128', autocomplete: 'new-password' })
-  const cert = h('input', { id: 'vpn-ssl-cert_sha1', value: v.cert_sha1 || '', placeholder: '40:A5:0D:…  (só se o certificado do FortiGate for autoassinado)', spellcheck: 'false', autocomplete: 'off', maxlength: '80' })
-  const redes = h('input', { id: 'vpn-ssl-redes', value: (v.redes ?? []).join(', '), placeholder: '192.168.1.0/24, 192.168.50.0/24', spellcheck: 'false', autocomplete: 'off' })
-  return h('form', { autocomplete: 'off', onsubmit: async (e) => {
-    e.preventDefault(); aviso.replaceChildren(); Object.values(erros).forEach((x) => x.replaceChildren())
-    if (!confirm('Configurar e conectar a VPN agora? Se o FortiGate mandar todo o tráfego pela VPN (split tunnel desligado), o servidor desconecta sozinho para o site e o SSH não caírem.')) return
-    try {
-      const r = await api('POST', '/api/tarefas', { acao: 'vpn-ssl', perfil: v.perfil || 'prefichas', gateway: gateway.value.trim(), porta: Number(porta.value), usuario: usuario.value.trim(), senha: senha.value, redes: redes.value, cert_sha1: cert.value.trim() })
-      senha.value = ''; tarefaAberta = r.id; tela = 'tarefas'; desenhar()
-    } catch (err) { senha.value = ''; aviso.append(h('div', { class: 'alerta erro' }, err.message)); for (const [k, m] of Object.entries(err.dados?.erros ?? {})) erros[k]?.append(m) }
-  } }, h('h3', {}, v.configurada ? 'Alterar a configuração (SSL-VPN)' : 'Configurar a VPN (SSL-VPN)'),
-  h('p', { class: 'dica' }, 'Instala o FortiClient VPN (se faltar), cria o perfil SSL-VPN, conecta e liga a reconexão automática. Para trocar só a senha (quando ela mudar ou expirar), digite a nova e clique no botão: os outros campos já estão preenchidos. A senha vai direto para o FortiClient e nunca aparece em tela, tarefa ou log. No FortiGate: SSL-VPN em modo túnel com split tunnel (só as redes internas) e usuário sem FortiToken.'),
-  h('div', { class: 'linha-2' }, campo('gateway', 'Gateway (FortiGate)', gateway), campo('porta', 'Porta do SSL-VPN', porta)),
-  h('div', { class: 'linha-2' }, campo('usuario', 'Usuário da VPN', usuario), campo('senha', 'Senha da VPN', senha)),
-  campo('redes', 'Redes internas pela VPN', redes, 'As mesmas do split tunnel do FortiGate. Separe por vírgula. Nunca 0.0.0.0/0.'),
-  campo('cert_sha1', 'Impressão digital do certificado (SHA1)', cert, 'Só se o FortiGate usa certificado autoassinado: confira em System → Certificates e cole aqui. A conexão só é aceita se o certificado apresentado for exatamente esse. O ideal é um certificado válido (Let\'s Encrypt no FortiGate), aí deixe vazio.'),
-  aviso, h('button', { class: 'principal', type: 'submit' }, 'Configurar e conectar'))
-}
-async function cartaoVpn(area) {
-  const v = await api('GET', '/api/vpn').catch(() => ({ configurada: null }))
-  const selo = v.configurada === null ? h('span', { class: 'selo neutro' }, 'aguardando leitura do servidor')
-    : !v.instalado ? h('span', { class: 'selo neutro' }, 'FortiClient não instalado')
-      : !v.configurada ? h('span', { class: 'selo neutro' }, 'não configurada')
-        : v.conectada ? h('span', { class: 'selo ok' }, 'conectada') : h('span', { class: 'selo erro' }, 'desconectada')
-  const partes = [h('div', { class: 'topo' }, h('h2', {}, 'VPN do servidor (FortiClient)'), selo)]
-  if (v.configurada === null) { area.append(h('section', { class: 'cartao' }, ...partes)); return }
-  if (!v.instalado) {
-    partes.push(h('p', { class: 'dica' }, 'O FortiClient ainda não está instalado: preencha abaixo e o painel instala, configura e conecta.'), formVpnSsl(v))
-    area.append(h('section', { class: 'cartao' }, ...partes)); return
-  }
-  // ---- configuração atual (sem segredos)
-  const linha = (rotulo, valor) => h('tr', {}, h('th', {}, rotulo), h('td', {}, valor || '—'))
-  partes.push(h('div', { class: 'tabela-wrap' }, h('table', { class: 'tabela-vpn' }, h('tbody', {},
-    linha('Cliente', `FortiClient${v.versao ? ` ${v.versao}` : ''}`),
-    linha('Perfil', v.configurada ? v.perfil : 'não registrado no painel'),
-    linha('Gateway', v.gateway ? `${v.gateway}:${v.porta || '443'}` : ''),
-    linha('Usuário', v.configurada ? (v.usuario || 'sem usuário (só chave)') : ''),
-    linha('Redes internas pela VPN', (v.redes ?? []).join(', ')),
-    linha('IP do servidor na VPN', v.ip_na_vpn || (v.conectada ? 'não identificado' : 'túnel fora do ar')),
-    linha('Reconexão automática (a cada 2 min)', v.vigia ? 'ligada' : 'desligada'),
-    linha('Lido em', v.coletado_em ? dataHora(v.coletado_em) : '')))))
-  if (v.versao && v.versao_ok === false) partes.push(h('div', { class: 'alerta erro' }, `O FortiClient instalado (${v.versao}) não é da linha ${v.linha_esperada}, a mesma do FortiOS 7.4.x do FortiGate. Confira pelo terminal: sudo /opt/prefichas-gerenciador/scripts/vpn-fortinet.sh configurar`))
-  if (v.edicao_ems) partes.push(h('div', { class: 'alerta erro' }, 'O FortiClient instalado é a edição completa, que se registra num EMS e, sem EMS, recusa a VPN ("VPN is disabled while registered to EMS"). Troque pela edição gratuita só de VPN pelo terminal: sudo /opt/prefichas-gerenciador/scripts/vpn-fortinet.sh configurar'))
-  if (v.erro) partes.push(h('div', { class: 'alerta erro' }, v.erro))
-  if (v.detalhe) partes.push(h('details', {}, h('summary', {}, 'Situação informada pelo FortiClient'), h('pre', { class: 'log' }, v.detalhe)))
-  if (v.perfis) partes.push(h('details', {}, h('summary', {}, 'Perfis existentes no FortiClient'), h('pre', { class: 'log' }, v.perfis)))
-  if (v.configurada) partes.push(h('div', {}, h('button', { class: 'secundario', type: 'button', onclick: () => pedir({ acao: 'vpn-reconectar' },
-    'Reconectar a VPN agora? O painel pode ficar alguns segundos sem resposta se você o acessa pela VPN.') }, 'Reconectar'),
-    ' ', h('button', { class: 'secundario', type: 'button', onclick: () => pedir({ acao: 'vpn-desligar' }, 'Desligar a VPN e a reconexão automática? Use se o servidor ficou sem SSH ou sem internet depois de conectar.') }, 'Desligar a VPN')))
-  partes.push(h('div', {}, h('button', { class: 'secundario', type: 'button', onclick: () => pedir({ acao: 'ssh-abrir' }, 'Liberar a porta 22 (SSH) no firewall do servidor para qualquer origem? Use só para recuperar o acesso.') }, 'Emergência: liberar o SSH')))
-
-  partes.push(formVpnSsl(v))
-
-  partes.push(h('p', { class: 'dica' }, 'Por segurança, a instalação do FortiClient, a criação do perfil e o fechamento da porta 22 continuam só pelo terminal.'))
-  area.append(h('section', { class: 'cartao' }, ...partes))
-}
-
 // ------------------------------------------------------------------ montagem
 async function desenhar() {
   clearTimeout(atualizador)
@@ -708,7 +642,7 @@ async function desenhar() {
     else await telaInstancias(area)
   } catch (e) {
     if (usuario) area.append(h('div', { class: 'alerta erro' }, e.message + (tela === 'tarefas' ? ' — tentando de novo…' : '')))
-    if (usuario && tela === 'tarefas') atualizador = setTimeout(desenhar, 5000)   // a VPN pode estar reiniciando
+    if (usuario && tela === 'tarefas') atualizador = setTimeout(desenhar, 5000)
   }
 }
 desenhar()

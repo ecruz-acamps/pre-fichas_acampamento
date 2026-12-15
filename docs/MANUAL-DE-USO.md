@@ -316,7 +316,7 @@ já participaram e o que ficou em quarentena (com a lista para baixar), e só gr
 No painel central, aba **Configurações → Servidor de e-mail**, informe servidor, porta, usuário, senha de app e remetente. Ao salvar, o sistema manda um e-mail
 de teste para o seu usuário e só guarda se funcionar. Marque **Aplicar também aos acampamentos já criados** para que o "Esqueci minha senha" funcione neles.
 
-### Abrir o painel central sem VPN
+### Abrir o painel central pela internet
 Na instalação do painel você pode informar um **domínio** (por exemplo `painel.seudominio.com.br`). O painel passa a abrir em
 `https://painel.seudominio.com.br`, pela porta web normal, de qualquer lugar. O acesso continua exigindo **senha e código do
 autenticador**; depois de 5 erros no mesmo usuário (ou 20 da mesma origem), o acesso fica bloqueado por 15 minutos. Para um
@@ -327,11 +327,6 @@ os usuários continuam os mesmos. O DNS do nome precisa apontar para o IP públi
 No painel central (o do servidor, não o do acampamento), aba **Configurações**: cole o **token da API da Cloudflare** e o
 domínio e clique em **Salvar token**. O servidor confere o token antes de guardar. Depois de salvo, a tela mostra só
 "token configurado". Para trocar, cole um novo; **Remover token** apaga do servidor.
-
-### VPN no painel central
-Na aba **Configurações → VPN do servidor (FortiClient)** você vê a configuração (perfil, usuário, redes, IP do servidor na
-VPN, versão do FortiClient), se a VPN está **conectada**, usa **Reconectar** quando ela cair e pode editar perfil, redes e
-usuário. A instalação, a criação do perfil (gateway e porta do SSL-VPN) e o fechamento da porta 22 são feitos só pelo terminal.
 
 ## 15. Atualizações do sistema
 

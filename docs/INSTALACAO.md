@@ -548,52 +548,12 @@ reconstrói no servidor como antes.
 `pre-fichas_acampamento` → *Package settings* → *Change visibility* → **Public**. Sem isso os servidores
 não conseguem baixar a imagem e continuam reconstruindo localmente (funciona, só é mais lento).
 
-## 11d. Servidor remoto: acesso pela VPN (FortiClient) e porta 22 fechada
+## 11d. VPN (removida na versão 2.45.0)
 
-Quando o servidor fica num local onde você não tem acesso à rede, ele mesmo conecta no túnel do
-FortiGate da sua empresa usando o **FortiClient VPN para Linux**. Você acessa o servidor pela VPN e
-fecha a porta 22 para a internet. O instalador pergunta isso no final; para fazer depois:
-
-```bash
-sudo ./scripts/vpn-fortinet.sh configurar   # instala o FortiClient, abre o assistente do perfil e conecta
-sudo ./scripts/vpn-fortinet.sh status       # situação do túnel e do vigia de reconexão
-# a partir da rede da empresa: ssh SEU_USUARIO@IP_DO_SERVIDOR_NA_VPN  (teste antes de fechar!)
-sudo ./scripts/vpn-fortinet.sh fechar-ssh   # 22 só a partir das redes da VPN; 80/443 abertas
-```
-
-**O que o script faz:**
-1. Instala o **FortiClient VPN gratuito** (só VPN, 7.4.3), baixado da Fortinet (`filestore.fortinet.com`),
-   **conferindo o SHA-256** fixado no script. Se não bater, cancela. A edição completa do repositório
-   `repo.fortinet.com` **não** serve: ela se registra num EMS e, sem EMS, recusa a VPN
-   ("VPN is disabled while registered to EMS"). Se ela estiver instalada, o script a remove, apaga o
-   repositório dela e trava a versão (`apt-mark hold`) para o apt não voltar para a completa.
-2. Abre o assistente do próprio FortiClient (`forticlient vpn edit prefichas`). É um perfil **SSL-VPN**:
-   gateway do FortiGate, porta do SSL-VPN e usuário. (O assistente de linha de comando da edição gratuita só cria
-   SSL-VPN; IPsec nela só pela interface gráfica, que o servidor não tem.)
-3. Conecta com senha salva e "sempre ativo" (`--save-password --always-up`).
-4. Liga um **vigia** (systemd, a cada 2 minutos) que reconecta se o túnel cair.
-
-**No FortiGate (SSL-VPN):**
-- **VPN → SSL-VPN Settings** ligado (porta, certificado), com o **grupo** do usuário do servidor no portal;
-- portal em **modo túnel** com **split tunnel** ligado e só as redes internas (ex.: um grupo de endereços próprio);
-- política de firewall de `ssl.root` (origem: grupo do usuário) para a rede interna, só os serviços necessários (ex.: SSH);
-- alguns modelos pequenos (2 GB de memória) não têm SSL-VPN em modo túnel a partir do FortiOS 7.4.4: confira se o menu existe;
-- usuário **sem token/2FA**, se houver, porque o servidor conecta sozinho;
-- **split tunnel**, só com as redes internas;
-- liberação, da rede da empresa, para o IP do servidor na VPN, na porta 22;
-- no local do servidor: saída **TCP** na porta do SSL-VPN liberada;
-- depois do teste, **bloquear a 22 no NAT 1:1**.
-
-**Limitações (documentação da Fortinet):**
-- A versão Linux não tem todos os recursos das versões Windows/macOS.
-- Em servidor sem interface gráfica, salvar a senha pode depender do `gnome-keyring`.
-
-**Sem root:** o FortiClient 7.4 não aceita comandos como root. O script cria o usuário de sistema `prefichas-vpn` e roda o FortiClient por ele (com `dbus-x11` e `gnome-keyring` para guardar a senha). Para ver a situação à mão: `sudo ./scripts/vpn-fortinet.sh status` (não use `forticlient` direto como root).
-
-**Versão:** use o FortiClient da **mesma linha do FortiOS do FortiGate**. Para FortiOS 7.4.x (ex.: 7.4.13), a linha 7.4 (padrão do script). O FortiClient VPN gratuito 7.4.3 é da mesma linha. O painel mostra a versão instalada e avisa se não for da linha 7.4 ou se for a edição completa (EMS).
-
-**Emergência** (VPN fora do ar e SSH fechado): use o console da VM no provedor ou hipervisor e rode
-`sudo ./scripts/vpn-fortinet.sh abrir-ssh`.
+O sistema não tem mais VPN. O painel central abre pelo endereço HTTPS dele, com senha + código do autenticador.
+Em servidores que tinham o FortiClient configurado, o painel remove a VPN sozinho depois de ser atualizado:
+desliga a reconexão automática, desinstala o FortiClient e apaga o usuário `prefichas-vpn` e os arquivos dela.
+O firewall não é alterado: se a porta 22 estava liberada, continua liberada.
 
 ## 11e. Vários acampamentos na mesma VM (híbrido)
 
@@ -629,11 +589,10 @@ sudo /opt/prefichas-NOME/scripts/proxy-compartilhado.sh listar     # domínios d
    ```
    Ele prepara a VM e guarda as configurações que os acampamentos vão usar:
    1. instala Docker e as ferramentas necessárias;
-   2. configura a **VPN (FortiClient)** de acesso remoto, se você quiser;
-   3. guarda o **domínio base e o token da Cloudflare**;
-   4. guarda o **e-mail do Let's Encrypt** (certificados dos acampamentos diretos);
-   5. guarda o **e-mail de envio** (Gmail com senha de app) usado em cada acampamento novo;
-   6. instala o **painel central** e cria o seu usuário (senha + chave do autenticador, mostradas uma vez).
+   2. guarda o **domínio base e o token da Cloudflare**;
+   3. guarda o **e-mail do Let's Encrypt** (certificados dos acampamentos diretos);
+   4. guarda o **e-mail de envio** (Gmail com senha de app) usado em cada acampamento novo;
+   5. instala o **painel central** e cria o seu usuário (senha + chave do autenticador, mostradas uma vez).
 2. **Acampamentos depois**, pelo painel → aba **Nova instância**. Também dá para criar pelo comando único,
    opção 2.
 
@@ -691,23 +650,14 @@ baixe as listas de quarentena/conferência se quiser e confirme. Abaixo ficam as
   só o atual e o anterior, 3 erros travam o caminho por 1 hora, sessões derrubadas). Para desligar esse caminho: `REDEFINIR_POR_MFA: "false"` no `docker-compose.yml` do painel e `docker compose up -d`.
 - Quem perdeu a senha **e** o celular do autenticador no painel central usa o terminal (`cli.mjs nova-senha` e `novo-autenticador`); no acampamento, outro administrador redefine o acesso.
 
-**VPN pelo painel central (aba Configurações → "VPN do servidor (FortiClient)"):**
-- **Configurar e conectar:** gateway, porta do SSL-VPN, usuário, senha e redes internas. O painel instala o FortiClient VPN, cria o perfil, conecta e liga a reconexão. Se o FortiGate mandar todo o tráfego pela VPN (split tunnel desligado), o servidor desconecta sozinho e desliga a reconexão, para o site e o SSH não caírem.
-- **Desligar a VPN** e **Emergência: liberar o SSH:** para recuperar o acesso sem console.
-- **Configuração:** perfil do FortiClient, usuário, redes internas pela VPN, IP do servidor na VPN, versão do FortiClient e se a reconexão automática (a cada 2 min) está ligada. Atualizada a cada minuto. A senha nunca aparece: ficam só no FortiClient.
-- **Editar/registrar a configuração:** informe o perfil já criado no FortiClient, as redes internas e o usuário; o painel grava e liga a reconexão automática. Útil também se o perfil foi criado à mão no FortiClient.
-- **Senha da VPN:** quando a senha do usuário for trocada ou expirar, informe a nova aqui: ela é gravada no FortiClient e a VPN reconecta. O usuário do servidor não pode ter FortiToken/MFA.
-- **Reconectar:** reinicia o túnel. Se você acessa o painel pela VPN, ele pode ficar alguns segundos sem resposta; a tela de Tarefas tenta de novo sozinha.
-- Gateway e porta continuam sendo alterados pelo terminal: `sudo ./scripts/vpn-fortinet.sh configurar`.
-
-**Acesso (a VPN é opcional):**
+**Acesso:**
 - **Pela internet, na porta web normal (recomendado):** informe um domínio, por exemplo
   `sudo PAINEL_DOMINIO=painel.seudominio.com.br ./scripts/instalar-gerenciador.sh` (o `instalar.sh` também pergunta).
   O painel abre em `https://painel.seudominio.com.br`, com certificado do Let's Encrypt emitido sozinho pelo proxy
   compartilhado da VM. O usuário e a senha já criados continuam valendo: não precisa recriar nada.
   Requisitos: o DNS desse nome (registro A) aponta para o IP público da VM e as portas **80 e 443** chegam nela.
   A porta 9090 deixa de ser exposta: o painel passa a escutar só em `127.0.0.1`.
-- **Pela VPN ou rede interna:** sem domínio, `http://IP-DA-VM:9090`, liberando as redes em `REDES_PERMITIDAS`.
+- **Pela rede interna:** sem domínio, `http://IP-DA-VM:9090`, liberando as redes em `REDES_PERMITIDAS`.
 - **Pelo próprio servidor:** com um túnel SSH, `ssh -L 9090:127.0.0.1:9090 usuario@servidor`, e abra `http://localhost:9090`.
 
 **Segurança:**

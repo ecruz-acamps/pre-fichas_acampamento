@@ -6,11 +6,10 @@
 # Variáveis (opcionais):
 #   PAINEL_DOMINIO=painel.exemplo.com.br
 #                              publica o painel na porta web normal (HTTPS, 443) pelo proxy compartilhado da VM,
-#                              com certificado do Let's Encrypt. NÃO precisa de VPN. O DNS desse nome precisa
+#                              com certificado do Let's Encrypt. O DNS desse nome precisa
 #                              apontar para a VM e as portas 80/443 precisam chegar nela. O painel continua
 #                              escutando só em 127.0.0.1 (a porta 9090 não fica exposta).
 #   ESCUTAR=127.0.0.1          (sem domínio) IP em que o painel escuta. 127.0.0.1 = só pelo próprio servidor/túnel SSH.
-#                              Para acessar pela VPN, use o IP da VM na rede da VPN (ou 0.0.0.0).
 #   REDES_PERMITIDAS=...       (sem domínio) redes que podem abrir o painel (ex.: 127.0.0.1/32,192.168.10.0/24).
 #                              Fora delas o painel recusa a conexão, mesmo com a porta aberta.
 #   PORTA=9090                 porta interna do painel
@@ -31,14 +30,13 @@ command -v jq >/dev/null || { DEBIAN_FRONTEND=noninteractive apt-get install -y 
 command -v age >/dev/null || { DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age >/dev/null 2>&1 || echo "⚠ Não consegui instalar o age (backup na nuvem). O painel tenta de novo quando for usar."; }
 TEM_TTY=0; { : </dev/tty; } 2>/dev/null && TEM_TTY=1
 
-# Redes permitidas: padrão = só o próprio servidor; se a VPN FortiClient estiver configurada, inclui as redes dela
+# Redes permitidas: padrão = só o próprio servidor
 REDES_PERMITIDAS_INFORMADAS="${REDES_PERMITIDAS:-}"
-REDES_VPN=""; [ -r /etc/prefichas/vpn-forticlient.env ] && REDES_VPN="$(. /etc/prefichas/vpn-forticlient.env; echo "${VPN_REDES:-}")"
-ESCUTAR="${ESCUTAR:-$([ -n "$REDES_VPN" ] && echo 0.0.0.0 || echo 127.0.0.1)}"
-REDES_PERMITIDAS="${REDES_PERMITIDAS:-127.0.0.1/32${REDES_VPN:+,$REDES_VPN}}"
+ESCUTAR="${ESCUTAR:-127.0.0.1}"
+REDES_PERMITIDAS="${REDES_PERMITIDAS:-127.0.0.1/32}"
 PORTA="${PORTA:-9090}"
 if [ -z "${PAINEL_DOMINIO+x}" ] && [ "$TEM_TTY" = 1 ] && [ -z "${REDES_PERMITIDAS_INFORMADAS:-}" ]; then
-  read -r -p "Domínio para abrir o painel pela internet, sem VPN (ex.: painel.exemplo.com.br) — ENTER = só rede interna/VPN: " PAINEL_DOMINIO </dev/tty
+  read -r -p "Domínio para abrir o painel pela internet (ex.: painel.exemplo.com.br) — ENTER = só rede interna: " PAINEL_DOMINIO </dev/tty
 fi
 PAINEL_DOMINIO="$(printf '%s' "${PAINEL_DOMINIO:-}" | tr 'A-Z' 'a-z' | tr -d ' ')"
 COOKIE_SEGURO=false; PROXY_CONFIAVEL=false
@@ -50,7 +48,7 @@ fi
 [[ "$ESCUTAR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || erro "ESCUTAR inválido."
 [[ "$PORTA" =~ ^[0-9]{4,5}$ ]] || erro "PORTA inválida."
 [[ "$REDES_PERMITIDAS" =~ ^[0-9./,]+$ ]] || erro "REDES_PERMITIDAS inválido."
-case ",$REDES_PERMITIDAS," in *,0.0.0.0/0,*) erro "0.0.0.0/0 abriria o painel para a internet. Informe só as redes da VPN.";; esac
+case ",$REDES_PERMITIDAS," in *,0.0.0.0/0,*) erro "0.0.0.0/0 abriria o painel para a internet. Informe só as redes internas.";; esac
 
 # Pastas: pedidos (gravável pelo painel, usuário 1000 do container) e estado (só root escreve)
 mkdir -p "$DADOS/dados" "$DADOS/pedidos" "$DADOS/estado/tarefas"
@@ -161,11 +159,11 @@ fi
 
 echo
 if [ -n "$PAINEL_DOMINIO" ]; then
-  echo "✓ Painel central instalado: https://${PAINEL_DOMINIO}   (sem VPN; entra com senha + código do autenticador)"
+  echo "✓ Painel central instalado: https://${PAINEL_DOMINIO}   (entra com senha + código do autenticador)"
   echo "  Requisitos: DNS de ${PAINEL_DOMINIO} → IP público desta VM, e portas 80/443 chegando nela (o certificado é emitido sozinho)."
   echo "  Acompanhar o certificado: docker logs --tail 30 prefichas-proxy"
 else
-  echo "✓ Painel central instalado: http://${ESCUTAR/0.0.0.0/IP-DA-VM-NA-VPN}:${PORTA}"
+  echo "✓ Painel central instalado: http://${ESCUTAR/0.0.0.0/IP-DA-VM}:${PORTA}"
   echo "  Redes permitidas: ${REDES_PERMITIDAS}"
 fi
 [ -z "$PAINEL_DOMINIO" ] && [ "$ESCUTAR" = 127.0.0.1 ] && echo "  Acesso: túnel SSH  →  ssh -L ${PORTA}:127.0.0.1:${PORTA} usuario@servidor  e abra http://localhost:${PORTA}"

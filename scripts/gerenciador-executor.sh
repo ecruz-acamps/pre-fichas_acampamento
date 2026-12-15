@@ -433,34 +433,28 @@ Se não foi você que pediu, ignore este e-mail: sua senha continua a mesma." >/
   echo "✓ email-redefinicao: link enviado."
 }
 
-# ---------------------------------------------------------------- VPN (aba Configurações): só FortiClient
-# Situação lida pelo vpn-fortinet.sh (instalado, configuração registrada, túnel, vigia). Sem FortiClient: nada a mostrar.
-vpn_backend() { if [ -r "$ETC/vpn-forticlient.env" ] || command -v forticlient >/dev/null 2>&1; then echo vpn-fortinet.sh; fi; }
-acao_vpn_reconectar() {
-  [ -r "$ETC/vpn-forticlient.env" ] || { echo "✗ A VPN ainda não foi configurada neste servidor (Configurações → VPN, ou no terminal: vpn-fortinet.sh configurar)."; return 1; }
-  "$CODIGO/scripts/vpn-fortinet.sh" reconectar
-}
-# Grava pelo painel qual perfil do FortiClient usar, as redes internas e o usuário (a senha e a PSK ficam no FortiClient)
-acao_vpn_ssl() { # {perfil, gateway, porta, usuario, redes, senha}: a senha vai do pedido direto para a entrada do script
-  local perfil gw porta usuario redes cert
-  perfil="$(jq -r '.perfil // "prefichas"' "$1")"; gw="$(jq -r '.gateway // empty' "$1")"; porta="$(jq -r '.porta // empty' "$1")"
-  usuario="$(jq -r '.usuario // empty' "$1")"; redes="$(jq -r '.redes // empty' "$1")"; cert="$(jq -r '.cert_sha1 // empty' "$1")"
-  [ -z "$cert" ] || casa "$cert" '^([0-9A-F]{2}:){19}[0-9A-F]{2}$' || { echo "✗ Impressão digital inválida."; return 1; }
-  casa "$perfil" '^[A-Za-z0-9._-]{1,64}$' && casa "$gw" '^[A-Za-z0-9.-]{1,253}$' && casa "$porta" '^[0-9]{1,5}$' \
-    && casa "$usuario" '^[A-Za-z0-9@._-]{1,128}$' && casa "$redes" '^[0-9./,]{9,400}$' || { echo "✗ Dados da VPN inválidos."; return 1; }
-  jq -j '.senha // empty' "$1" | VPN_PERFIL="$perfil" VPN_GATEWAY="$gw" VPN_PORTA="$porta" VPN_USUARIO="$usuario" VPN_REDES="$redes" VPN_CERT_SHA1="$cert" "$CODIGO/scripts/vpn-fortinet.sh" ssl
-}
-acao_vpn_senha() { # {senha}: vai do pedido direto para a entrada do script (nunca em argumento, log ou auditoria)
-  [ -r "$ETC/vpn-forticlient.env" ] || { echo "✗ Registre a configuração da VPN antes (perfil, redes e usuário)."; return 1; }
-  jq -j '.senha // empty' "$1" | "$CODIGO/scripts/vpn-fortinet.sh" senha
-}
-acao_vpn_config() { # {perfil, redes, usuario}
-  local p="$1" perfil redes usuario
-  perfil="$(jq -r '.perfil // empty' "$p")"; redes="$(jq -r '.redes // empty' "$p")"; usuario="$(jq -r '.usuario // empty' "$p")"
-  casa "$perfil" '^[A-Za-z0-9._-]{1,64}$' || { echo "✗ Nome do perfil inválido."; return 1; }
-  casa "$redes" '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}(,([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}){0,15}$' || { echo "✗ Redes inválidas (ex.: 192.168.10.0/24,192.168.16.0/24)."; return 1; }
-  [ -z "$usuario" ] || casa "$usuario" '^[A-Za-z0-9@._-]{1,128}$' || { echo "✗ Usuário inválido."; return 1; }
-  VPN_PERFIL="$perfil" VPN_REDES="$redes" VPN_USUARIO="$usuario" "$CODIGO/scripts/vpn-fortinet.sh" registrar
+# ---------------------------------------------------------------- VPN removida (2.45.0)
+# Servidores que tinham a VPN (FortiClient) configurada: na próxima coleta, desliga o vigia de reconexão,
+# desinstala o FortiClient, apaga o usuário de sistema e os arquivos dela. Não mexe no firewall (porta 22).
+# Idempotente: sem nada da VPN no servidor, não faz nada.
+remover_vpn_antiga() {
+  local vigia=prefichas-vpn-vigia so=prefichas-vpn
+  [ -e "/etc/systemd/system/$vigia.timer" ] || [ -e "/etc/systemd/system/$vigia.service" ] || id "$so" >/dev/null 2>&1 \
+    || ls "$ETC"/vpn-* >/dev/null 2>&1 || [ -e "$ESTADO/vpn.json" ] || return 0
+  echo "→ Removendo a VPN (FortiClient) deste servidor…"
+  systemctl disable --now "$vigia.timer" >/dev/null 2>&1 || true
+  rm -f "/etc/systemd/system/$vigia.service" "/etc/systemd/system/$vigia.timer"; systemctl daemon-reload >/dev/null 2>&1 || true
+  if id "$so" >/dev/null 2>&1 || ls "$ETC"/vpn-* >/dev/null 2>&1; then
+    dpkg -s forticlient >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq forticlient >/dev/null 2>&1 || true
+  fi
+  if id "$so" >/dev/null 2>&1; then
+    loginctl disable-linger "$so" >/dev/null 2>&1 || true
+    pkill -u "$so" >/dev/null 2>&1 || true; sleep 1; pkill -9 -u "$so" >/dev/null 2>&1 || true
+    userdel -r "$so" >/dev/null 2>&1 || userdel "$so" >/dev/null 2>&1 || true
+    rm -rf /var/lib/prefichas-vpn
+  fi
+  rm -f "$ETC"/vpn-* "$ESTADO/vpn.json"
+  echo "✓ VPN removida."
 }
 
 # Número da versão de uma instalação (ex.: 2.38.0, do package.json); se não houver, o commit curto
@@ -493,7 +487,7 @@ processar() { # arquivo do pedido
   fi
   local tmp; tmp="$(mktemp)"; cp "$arq" "$tmp"; rm -f "$arq"   # trabalha numa cópia do root
   acao="$(jq -r '.acao // empty' "$tmp")"; por="$(jq -r '.por // empty' "$tmp" | head -c 200)"
-  alvo="$(jq -r '.instancia // .nome // (if (.acao|startswith("cloudflare")) then "Cloudflare" elif (.acao|startswith("vpn")) then "VPN" elif (.acao|startswith("email")) then "E-mail" elif (.acao|startswith("tunel")) then "Túnel da Cloudflare" elif (.acao|startswith("backup-")) then "Backup na nuvem" elif (.acao|startswith("sms")) then "Mensagens" else "todas" end)' "$tmp" | head -c 120)"
+  alvo="$(jq -r '.instancia // .nome // (if (.acao|startswith("cloudflare")) then "Cloudflare" elif (.acao|startswith("email")) then "E-mail" elif (.acao|startswith("tunel")) then "Túnel da Cloudflare" elif (.acao|startswith("backup-")) then "Backup na nuvem" elif (.acao|startswith("sms")) then "Mensagens" else "todas" end)' "$tmp" | head -c 120)"
   # "Esqueci minha senha" é pedido por uma página sem login: não vira tarefa (não enche a lista) e o link nunca é registrado
   if [ "$acao" = email-redefinicao ]; then acao_email_redefinicao "$tmp" 2>&1 | head -c 300; rm -f "$tmp"; return; fi
   inicio="$(date -Iseconds)"; log="$TAREFAS/$id.log"; : > "$log"
@@ -529,12 +523,6 @@ processar() { # arquivo do pedido
     sms-teste) acao_sms_teste "$tmp" >> "$log" 2>&1 && ok=1 ;;
     sms-bloqueio) acao_sms_bloqueio "$tmp" >> "$log" 2>&1 && ok=1 ;;
     trocar-link) acao_trocar_link "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    vpn-reconectar) acao_vpn_reconectar >> "$log" 2>&1 && ok=1 ;;
-    vpn-ssl) acao_vpn_ssl "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    vpn-desligar) "$CODIGO/scripts/vpn-fortinet.sh" desligar >> "$log" 2>&1 && ok=1 ;;
-    ssh-abrir) "$CODIGO/scripts/vpn-fortinet.sh" abrir-ssh >> "$log" 2>&1 && ok=1 ;;
-    vpn-senha) acao_vpn_senha "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    vpn-config) acao_vpn_config "$tmp" >> "$log" 2>&1 && ok=1 ;;
     atualizar-todas)
       ok=1
       for i in $(instancias); do acao_atualizar "$i" >> "$log" 2>&1 || { ok=0; echo "✗ Falhou: $i" >> "$log"; }; done ;;
@@ -579,10 +567,6 @@ coletar() {
   local vpainel cpainel; vpainel="$(versao_de "$CODIGO")"; cpainel="$(commit_de "$CODIGO")"
   printf '{"versao_painel":"%s","commit_painel":"%s","carga":"%s","cpus":%s,"memoria_total_mb":%s,"memoria_usada_mb":%s,"disco_total":"%s","disco_usado":"%s","disco_pct":"%s","proxy":%s,"dominios_diretos":%s}\n' \
     "$vpainel" "$cpainel" "$(cut -d' ' -f1 /proc/loadavg)" "$(nproc)" "${mt:-0}" "${mu:-0}" "$dt" "$du" "$dp" "$proxy" "${sites:-0}" > "$ESTADO/servidor.json.tmp" && mv -f "$ESTADO/servidor.json.tmp" "$ESTADO/servidor.json"
-  local b vj='{"configurada":false}'; b="$(vpn_backend)"
-  [ -n "$b" ] && vj="$(timeout 25 "$CODIGO/scripts/$b" estado-json 2>/dev/null)"
-  printf '%s' "$vj" | jq -e . >/dev/null 2>&1 || vj='{"configurada":true,"erro":"não consegui ler a situação da VPN agora"}'
-  printf '%s' "$vj" | jq -c --arg em "$(date -Iseconds)" '. + {coletado_em:$em}' > "$ESTADO/vpn.json.tmp" && mv -f "$ESTADO/vpn.json.tmp" "$ESTADO/vpn.json" && chmod 644 "$ESTADO/vpn.json"
   local tk=false; grep -qE '^CF_API_TOKEN=.' "$ETC/cloudflare.env" 2>/dev/null && tk=true
   local dbase; dbase="$(valor_painel DOMINIO_BASE)"; dbase="${dbase:-movimentocampista.com.br}"
   # só a situação do e-mail (servidor, porta, usuário, remetente): a senha nunca sai do arquivo do administrador
@@ -620,6 +604,6 @@ case "${1:-pedidos}" in
       [ -n "$prox" ] || break
       processar "$prox"
     done ;;
-  coletar) coletar; rotina_diaria ;;
+  coletar) remover_vpn_antiga 2>&1 | logger -t prefichas-gerenciador || true; coletar; rotina_diaria ;;
   *) echo "Uso: $0 pedidos|coletar"; exit 1 ;;
 esac

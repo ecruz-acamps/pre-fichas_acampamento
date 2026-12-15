@@ -5,7 +5,7 @@
 #    curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/pre-fichas_acampamento/main/instalar.sh | sudo bash
 #
 #  Ordem de implantação numa VM com vários acampamentos:
-#    1) PAINEL CENTRAL  (este comando, opção 1) — prepara a VM (Docker, VPN, Cloudflare,
+#    1) PAINEL CENTRAL  (este comando, opção 1) — prepara a VM (Docker, Cloudflare,
 #       Let's Encrypt, e-mail) e instala o painel que cria os acampamentos;
 #    2) ACAMPAMENTOS    — criados pelo painel (ou por este comando, opção 2).
 #  Testado em Ubuntu 22.04/24.04 e Debian 12.
@@ -84,16 +84,7 @@ if [ "$INSTALAR" = painel ]; then
   cd "$PASTA_PAINEL"
   mkdir -p /etc/prefichas && chmod 700 /etc/prefichas
 
-  etapa "1/5 · Acesso remoto pela VPN (FortiClient)"
-  if [ -z "${VPN_FORTINET+x}" ] && [ "$TEM_TTY" = 1 ]; then
-    read -r -p "O painel será acessado pela VPN do FortiGate da sua empresa? [S/n]: " VPN_FORTINET </dev/tty
-  fi
-  case "${VPN_FORTINET:-s}" in
-    [nN]*) echo "Sem VPN: o painel ficará acessível só pelo próprio servidor (túnel SSH)." ;;
-    *) ./scripts/vpn-fortinet.sh configurar || echo "⚠ VPN não configurada agora. Depois: sudo $PASTA_PAINEL/scripts/vpn-fortinet.sh configurar" ;;
-  esac
-
-  etapa "2/5 · Cloudflare (para acampamentos publicados pelo túnel)"
+  etapa "1/4 · Cloudflare (para acampamentos publicados pelo túnel)"
   DOMINIO_BASE="${DOMINIO_BASE-movimentocampista.com.br}"
   if [ "$TEM_TTY" = 1 ] && [ -z "${CF_API_TOKEN:-}" ] && [ ! -s /etc/prefichas/cloudflare.env ]; then
     read -r -p "Domínio base da Cloudflare [${DOMINIO_BASE}]: " db </dev/tty; DOMINIO_BASE="${db:-$DOMINIO_BASE}"
@@ -107,7 +98,7 @@ if [ "$INSTALAR" = painel ]; then
     ( umask 077; printf 'CF_API_TOKEN=%q\n' "$CF_API_TOKEN" > /etc/prefichas/cloudflare.env ); verde "✓ Token da Cloudflare guardado"
   fi
 
-  etapa "3/5 · Certificados HTTPS (Let's Encrypt) para acampamentos diretos"
+  etapa "2/4 · Certificados HTTPS (Let's Encrypt) para acampamentos diretos"
   if [ -z "${LETSENCRYPT_EMAIL+x}" ] && [ "$TEM_TTY" = 1 ]; then
     read -r -p "E-mail para avisos do Let's Encrypt — ENTER para pular: " LETSENCRYPT_EMAIL </dev/tty
   fi
@@ -116,7 +107,7 @@ if [ "$INSTALAR" = painel ]; then
     ( umask 077; printf 'LETSENCRYPT_EMAIL=%s\n' "$LETSENCRYPT_EMAIL" > /etc/prefichas/proxy.env )
   fi
 
-  etapa "4/5 · E-mail de envio (\"Esqueci minha senha\") para os acampamentos"
+  etapa "3/4 · E-mail de envio (\"Esqueci minha senha\") para os acampamentos"
   if [ -z "${SMTP_USUARIO+x}" ] && [ "$TEM_TTY" = 1 ]; then
     read -r -p "Gmail que envia os e-mails — ENTER para configurar depois: " SMTP_USUARIO </dev/tty
     [ -n "$SMTP_USUARIO" ] && { echo "Use uma SENHA DE APP do Google (myaccount.google.com → Segurança → Senhas de app)."; read -r -s -p "Senha de app: " SMTP_SENHA </dev/tty; echo; }
@@ -127,16 +118,16 @@ if [ "$INSTALAR" = painel ]; then
     verde "✓ E-mail de envio guardado (usado em cada acampamento novo)"
   fi
 
-  etapa "5/5 · Painel central"
+  etapa "4/4 · Painel central"
   perguntar ADMIN_EMAIL "Seu e-mail (usuário do painel central)"
   [ -n "${ADMIN_EMAIL:-}" ] || erro "Informe o e-mail do usuário do painel."
   export ADMIN_EMAIL
   if [ -z "${PAINEL_DOMINIO+x}" ] && [ "$TEM_TTY" = 1 ]; then
-    echo "O painel pode abrir pela internet em HTTPS (porta 443), sem VPN, protegido por senha + autenticador."
+    echo "O painel pode abrir pela internet em HTTPS (porta 443) protegido por senha + autenticador."
     read -r -p "Domínio do painel (ex.: painel.exemplo.com.br; o DNS deve apontar para esta VM) — ENTER = só rede interna: " PAINEL_DOMINIO </dev/tty
   fi
   export PAINEL_DOMINIO="${PAINEL_DOMINIO:-}"
-  if [ -z "$PAINEL_DOMINIO" ] && [ ! -s /etc/prefichas/vpn-forticlient.env ] && [ -z "${REDES_PERMITIDAS:-}" ] && [ "$TEM_TTY" = 1 ]; then
+  if [ -z "$PAINEL_DOMINIO" ] && [ -z "${REDES_PERMITIDAS:-}" ] && [ "$TEM_TTY" = 1 ]; then
     read -r -p "Redes que podem abrir o painel (ex.: 192.168.10.0/24) — ENTER = só pelo próprio servidor: " rp </dev/tty
     [ -n "$rp" ] && { export REDES_PERMITIDAS="127.0.0.1/32,${rp// /}"; export ESCUTAR=0.0.0.0; }
   fi
@@ -261,11 +252,3 @@ ARGS=(--nome "$NOME" --dominio "$DOMINIO" --admin "$ADMIN_EMAIL" --nome-admin "$
 export SMTP_USUARIO SMTP_SENHA SMTP_HOST="${SMTP_HOST:-smtp.gmail.com}" SMTP_PORTA="${SMTP_PORTA:-465}"
 ./scripts/novo-acampamento.sh "${ARGS[@]}"
 
-# ---- 5. (Opcional) VPN Fortinet para acessar este servidor remoto -------------
-if [ -z "${VPN_FORTINET+x}" ] && [ "$TEM_TTY" = 1 ]; then
-  echo
-  read -r -p "Este servidor é remoto e você quer acessá-lo pela VPN (FortiClient) do FortiGate da sua empresa? [s/N]: " VPN_FORTINET </dev/tty
-fi
-case "${VPN_FORTINET:-n}" in
-  [sS]*) ./scripts/vpn-fortinet.sh configurar || echo "⚠ VPN não configurada. Tente depois: sudo ./scripts/vpn-fortinet.sh configurar" ;;
-esac
