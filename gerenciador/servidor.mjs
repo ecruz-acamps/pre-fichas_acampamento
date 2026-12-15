@@ -3,7 +3,7 @@
 // confere e executa; lê o ESTADO que o executor publica. Sem dependências externas.
 //
 // Segurança: login com senha (scrypt) + código de 6 dígitos (TOTP) obrigatório; bloqueio por
-// tentativas; só aceita conexões das redes permitidas (VPN/local); cookie HttpOnly/SameSite=Strict;
+// tentativas; só aceita conexões das redes permitidas (rede local); cookie HttpOnly/SameSite=Strict;
 // cabeçalho anti-CSRF; auditoria de todas as ações.
 import { createServer } from 'node:http'
 import { createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto'
@@ -239,40 +239,6 @@ function validarPedido(c) {
     return { pedido: { acao, dominio_base: base, ...(token ? { token } : {}) } }
   }
   if (acao === 'cloudflare-remover') return { pedido: { acao } }
-  if (acao === 'vpn-reconectar' || acao === 'vpn-desligar' || acao === 'ssh-abrir') return { pedido: { acao } }
-  if (acao === 'vpn-ssl') {
-    const e = {}
-    const perfil = String(c.perfil ?? 'prefichas').trim() || 'prefichas', gateway = String(c.gateway ?? '').trim().toLowerCase(), usuario = String(c.usuario ?? '').trim()
-    const porta = Number(c.porta), senha = typeof c.senha === 'string' ? c.senha : ''
-    const redes = String(c.redes ?? '').replace(/\s+/g, '').split(/[,;]/).filter(Boolean)
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(perfil)) e.perfil = 'Nome do perfil inválido.'
-    if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(gateway) || !gateway.includes('.')) e.gateway = 'Informe o endereço do FortiGate (ex.: vpn.empresa.com.br).'
-    if (!Number.isInteger(porta) || porta < 1 || porta > 65535) e.porta = 'Porta inválida.'
-    if (!/^[A-Za-z0-9@._-]{1,128}$/.test(usuario)) e.usuario = 'Informe o usuário da VPN.'
-    if (!senha || senha.length > 128 || /[\u0000-\u001f\u007f]/.test(senha)) e.senha = 'Informe a senha da VPN (até 128 caracteres).'
-    if (!redes.length || redes.length > 16 || !redes.every((r) => /^(\d{1,3}\.){3}\d{1,3}\/(\d|[12]\d|3[0-2])$/.test(r) && r.split('/')[0].split('.').every((o) => Number(o) <= 255))) e.redes = 'Informe as redes internas no formato 192.168.10.0/24 (separe várias por vírgula).'
-    else if (redes.some((r) => r.endsWith('/0'))) e.redes = 'Todo o tráfego pela VPN (/0) derrubaria o site.'
-    const cert = String(c.cert_sha1 ?? '').trim().toUpperCase().replace(/\s+/g, '')
-    if (cert && !/^([0-9A-F]{2}:){19}[0-9A-F]{2}$/.test(cert)) e.cert_sha1 = 'Impressão digital SHA1 no formato AA:BB:CC:… (20 pares).'
-    if (Object.keys(e).length) return { erros: e }
-    return { pedido: { acao, perfil, gateway, porta: String(porta), usuario, redes: redes.join(','), senha, cert_sha1: cert } }
-  }
-  if (acao === 'vpn-senha') {
-    const senha = typeof c.senha === 'string' ? c.senha : ''
-    if (!senha || senha.length > 128 || /[\u0000-\u001f\u007f]/.test(senha)) return { erros: { senha: 'Informe a senha da VPN (até 128 caracteres, sem quebra de linha).' } }
-    return { pedido: { acao, senha } }
-  }
-  if (acao === 'vpn-config') {
-    const e = {}
-    const perfil = String(c.perfil ?? '').trim(), usuario = String(c.usuario ?? '').trim()
-    const redes = String(c.redes ?? '').replace(/\s+/g, '').split(/[,;]/).filter(Boolean)
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(perfil)) e.perfil = 'Nome do perfil inválido (letras, números, ponto, hífen e sublinhado).'
-    if (!redes.length || redes.length > 16 || !redes.every((r) => /^(\d{1,3}\.){3}\d{1,3}\/(\d|[12]\d|3[0-2])$/.test(r) && r.split('/')[0].split('.').every((o) => Number(o) <= 255))) e.redes = 'Informe as redes internas no formato 192.168.10.0/24 (separe várias por vírgula).'
-    else if (redes.some((r) => r.endsWith('/0'))) e.redes = 'Todo o tráfego pela VPN (/0) derrubaria o site. Peça split tunnel ao analista.'
-    if (usuario && !/^[A-Za-z0-9@._-]{1,128}$/.test(usuario)) e.usuario = 'Usuário inválido.'
-    if (Object.keys(e).length) return { erros: e }
-    return { pedido: { acao, perfil, redes: redes.join(','), usuario } }
-  }
   if (acao === 'email') {
     const e = {}
     const host = String(c.host ?? '').trim().toLowerCase()
@@ -541,9 +507,6 @@ const servidor = createServer(async (req, res) => {
       const arq = join(ESTADO, 'sms', `${dia}.jsonl`)
       const linhas = existsSync(arq) ? readFileSync(arq, 'utf8').split('\n').filter(Boolean).slice(-2000).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean) : []
       return responder(res, 200, { dia, mensagens: linhas })
-    }
-    if (req.method === 'GET' && url.pathname === '/api/vpn') {
-      return responder(res, 200, lerJson(join(ESTADO, 'vpn.json'), { configurada: null }))
     }
     if (req.method === 'GET' && url.pathname === '/api/tarefas') {
       const dir = join(ESTADO, 'tarefas')

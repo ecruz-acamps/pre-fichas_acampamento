@@ -21,7 +21,7 @@ Vários acampamentos na mesma VM, administrados por um **painel central**:
 - Painel central: criar instâncias pelo navegador, situação do servidor e das instâncias, atualizar uma ou todas, backup e auditoria.
 - Instalação híbrida: publicação pela Cloudflare (túnel), direta (proxy HTTPS compartilhado com Let's Encrypt) ou rede local.
 - Ordem de implantação: 1) painel central, que prepara a VM; 2) acampamentos.
-- Contas dos participantes (CPF/e-mail), ficha impressa personalizável, VPN FortiClient para servidor remoto, melhorias de performance.
+- Contas dos participantes (CPF/e-mail), ficha impressa personalizável, melhorias de performance.
 
 Lista completa no [CHANGELOG](CHANGELOG.md).
 

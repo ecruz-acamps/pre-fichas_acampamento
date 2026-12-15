@@ -123,33 +123,10 @@ test('aba Configurações: token da Cloudflare é validado e nunca vaza (auditor
   assert.equal((await post({ acao: 'cloudflare-remover' })).status, 201)
 })
 
-test('aba Configurações: VPN FortiClient (situação, reconectar, configurar perfil/redes/usuário) valida o pedido', async () => {
+test('VPN removida: o painel não aceita mais pedidos de VPN nem mostra a situação dela', async () => {
   const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
-  assert.equal((await fetch(`${url}/api/vpn`)).status, 401)
-  writeFileSync(join(base, 'estado', 'vpn.json'), JSON.stringify({ tipo: 'forticlient', instalado: true, configurada: true, conectada: true, perfil: 'prefichas', redes: ['192.168.15.0/24'], usuario: 'servidor', ip_na_vpn: '192.168.50.10' }))
-  const v = await (await fetch(`${url}/api/vpn`, { headers: { cookie: globalThis.cookie } })).json()
-  assert.deepEqual([v.conectada, v.perfil, v.ip_na_vpn], [true, 'prefichas', '192.168.50.10'])
-  assert.equal((await post({ acao: 'vpn-reconectar' })).status, 201)
-  // a troca de credenciais (só existia para o strongSwan) não existe mais
-  assert.equal((await post({ acao: 'vpn-credenciais', psk: 'chave-qualquer-123' })).status, 400)
-  for (const senha of ['', 'a\nb', 'x'.repeat(129), 123]) assert.equal((await post({ acao: 'vpn-senha', senha })).status, 400, JSON.stringify(senha))
-  assert.equal((await post({ acao: 'vpn-senha', senha: 'Senha-Boa-123' })).status, 201)
-  const ssl = { acao: 'vpn-ssl', gateway: 'ecruz.fortiddns.com', porta: 10443, usuario: 'vpn_acampamento', senha: 'x1', redes: '192.168.1.0/24' }
-  for (const ruim of [{ gateway: '' }, { gateway: 'a b;c' }, { porta: 0 }, { porta: 70000 }, { usuario: '' }, { senha: '' }, { redes: '0.0.0.0/0' }]) assert.equal((await post({ ...ssl, ...ruim })).status, 400, JSON.stringify(ruim))
-  assert.equal((await post({ ...ssl, cert_sha1: 'zz' })).status, 400)
-  assert.equal((await post({ ...ssl, cert_sha1: '40:a5:0d:0d:6c:4a:24:f1:f7:a9:2f:2e:3b:8c:4f:35:80:a2:ee:3d' })).status, 201)
-  assert.equal((await post(ssl)).status, 201)
-  for (const acao of ['vpn-desligar', 'ssh-abrir']) assert.equal((await post({ acao })).status, 201, acao)
-  const ok = { acao: 'vpn-config', perfil: 'prefichas', redes: '192.168.15.0/24, 192.168.16.0/24', usuario: 'servidor' }
-  for (const ruim of [{ perfil: '' }, { perfil: 'perfil; rm' }, { redes: '' }, { redes: '0.0.0.0/0' }, { redes: '192.168.15.0' }, { redes: '999.1.1.0/24' }, { redes: '10.0.0.0/8;$(id)' }, { usuario: 'a b' }]) {
-    assert.equal((await post({ ...ok, ...ruim })).status, 400, JSON.stringify(ruim))
-  }
-  const antes = new Set(readdirSync(join(base, 'pedidos')))
-  assert.equal((await post(ok)).status, 201)
-  const novo = readdirSync(join(base, 'pedidos')).find((f) => !antes.has(f))
-  const p = JSON.parse(readFileSync(join(base, 'pedidos', novo), 'utf8'))
-  assert.deepEqual([p.perfil, p.redes, p.usuario], ['prefichas', '192.168.15.0/24,192.168.16.0/24', 'servidor'], 'redes normalizadas (sem espaços)')
-  assert.equal((await post({ ...ok, usuario: '' })).status, 201, 'usuário é opcional')
+  for (const acao of ['vpn-reconectar', 'vpn-ssl', 'vpn-senha', 'vpn-config', 'vpn-desligar', 'ssh-abrir']) assert.equal((await post({ acao, senha: 'x' })).status, 400, acao)
+  assert.notEqual((await fetch(`${url}/api/vpn`, { headers: { cookie: globalThis.cookie } })).status, 200)
 })
 
 test('bloqueio após 5 tentativas erradas', async () => {
