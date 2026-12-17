@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## 2.46.0 — WhatsApp automático (Evolution API) removido
+
+- Saiu o **WhatsApp automático** dos acampamentos, feito pela Evolution API:
+  - a coluna **WhatsApp** do painel central;
+  - **Configurações → WhatsApp do acampamento** (conectar o número por QR code);
+  - as mensagens automáticas de mudança de situação e de posição na fila.
+- As **mensagens de aniversário** continuam e saem **só por SMS** (textbee), se estiver configurado.
+- O que **continua**: o WhatsApp de contato do acampamento no formulário e os links de telefone nas fichas, que abrem uma conversa no WhatsApp do seu celular (wa.me). Eles não dependem da Evolution.
+- **Limpeza automática:** depois de atualizar o painel central, na coleta seguinte (em até 1 minuto), o servidor:
+  - desconecta o número de cada acampamento e apaga a instância dele;
+  - tira as chaves do WhatsApp do `.env` de cada acampamento, tira a rede do WhatsApp e reinicia o acampamento por alguns segundos;
+  - apaga o serviço da Evolution da VM (containers, banco e sessões) e a chave-mestra.
+- Ao atualizar o acampamento, a migração 030 apaga a fila de mensagens do WhatsApp (telefones e textos) e o controle de marcos da fila.
+
 ## 2.45.0 — VPN removida
 
 - O sistema não tem mais a VPN (FortiClient). O painel central continua abrindo pelo endereço HTTPS dele, com senha + código do autenticador.

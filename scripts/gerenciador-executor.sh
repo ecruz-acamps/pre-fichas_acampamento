@@ -276,13 +276,6 @@ acao_quadrante() { # arquivo do pedido
   (cd "$OPT/$i" && timeout 300 docker compose up -d >/dev/null 2>&1) || { echo "✗ Gravado, mas falhou ao reiniciar $i."; return 1; }
   if [ "$hab" = true ]; then echo "✓ Integração com o Quadrante ligada em $i."; else echo "✓ Integração com o Quadrante desligada em $i."; fi
 }
-# Liga/desliga o WhatsApp de UM acampamento (Evolution API na VM, uma instância por acampamento). Pedido: {instancia, habilitar}
-acao_whatsapp() {
-  local p="$1" i hab
-  i="$(jq -r '.instancia // empty' "$p")"; hab="$(jq -r '.habilitar // false' "$p")"
-  casa "$i" "$RE_INST" && ! reservada "$i" && [ -f "$OPT/$i/.env" ] && [ ! -L "$OPT/$i/.env" ] || { echo "✗ Instância inválida."; return 1; }
-  if [ "$hab" = true ]; then "$SCRIPTS_COMP/whatsapp-compartilhado.sh" ligar "$i"; else "$SCRIPTS_COMP/whatsapp-compartilhado.sh" desligar "$i"; fi
-}
 # ---------------------------------------------------------------- Apagar instância e trocar o link de acesso
 # Grava/atualiza uma variável no .env da instância (arquivo novo + mv, sem perder as permissões)
 env_definir() { # instancia CHAVE valor
@@ -336,8 +329,6 @@ acao_apagar() { # arquivo do pedido
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
   echo "→ Parando e removendo containers e dados…"
-  # WhatsApp: desconecta o número e apaga a instância dele na VM (a chave dele deixa de valer)
-  [ -z "$(valor_env "$i" WHATSAPP_TOKEN)" ] || "$SCRIPTS_COMP/whatsapp-compartilhado.sh" esquecer "$i" 2>&1 || echo "⚠ Não consegui apagar a instância de WhatsApp de $i: apague em docker exec… ou ligue/desligue de novo."
   (cd "$dir" && timeout 300 docker compose down -v --remove-orphans >/dev/null 2>&1) || { echo "✗ Falhou ao parar os containers: a pasta foi mantida para você conferir."; return 1; }
   case ",$(valor_env "$i" COMPOSE_PROFILES)," in *,tunel,*) echo "⚠ Esta instância tinha túnel próprio da Cloudflare (versão antiga): apague esse túnel no painel da Cloudflare." ;; esac
   mkdir -p "$LIXEIRA" && chmod 700 "$LIXEIRA"
@@ -456,6 +447,38 @@ remover_vpn_antiga() {
   rm -f "$ETC"/vpn-* "$ESTADO/vpn.json"
   echo "✓ VPN removida."
 }
+# ---------------------------------------------------------------- WhatsApp removido (2.46.0)
+# Servidores que tinham o WhatsApp automático (Evolution API) ligado: na próxima coleta, desconecta o número de cada
+# acampamento e apaga a instância dele, tira as chaves do .env do acampamento e a rede do WhatsApp (e reinicia o
+# acampamento), e apaga o serviço da VM (containers, banco e sessões dele) e a chave-mestra. Idempotente.
+remover_whatsapp_antigo() {
+  local pasta=/var/lib/prefichas-whatsapp conf="$ETC/whatsapp.env" rede=prefichas-whatsapp i chave f tmp afetadas=()
+  for i in $(instancias); do
+    { [ -n "$(valor_env "$i" WHATSAPP_TOKEN)$(valor_env "$i" WHATSAPP_URL)" ] || grep -qs "$rede" "$OPT/$i/docker-compose.override.yml"; } && afetadas+=("$i")
+  done
+  [ "${#afetadas[@]}" -gt 0 ] || [ -e "$conf" ] || [ -d "$pasta" ] || docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx prefichas-whatsapp || return 0
+  echo "→ Removendo o WhatsApp (Evolution API) deste servidor…"
+  chave="$({ grep -E '^EVO_CHAVE=' "$conf" 2>/dev/null || true; } | tail -1 | cut -d= -f2-)"
+  for i in "${afetadas[@]}"; do
+    if [ -n "$chave" ]; then   # desconecta o número (some da lista de aparelhos conectados do celular) e apaga a instância
+      curl -sS -o /dev/null --max-time 20 -X DELETE "http://127.0.0.1:8085/instance/logout/$i" -H "apikey: $chave" 2>/dev/null || true
+      curl -sS -o /dev/null --max-time 20 -X DELETE "http://127.0.0.1:8085/instance/delete/$i" -H "apikey: $chave" 2>/dev/null || true
+    fi
+    f="$OPT/$i/.env"
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+      tmp="$(mktemp "$OPT/$i/.env.XXXXXX")"; grep -vE '^WHATSAPP_(URL|INSTANCIA|TOKEN)=' "$f" > "$tmp" || true
+      chmod --reference="$f" "$tmp" && mv -f "$tmp" "$f"
+    fi
+    grep -qs "$rede" "$OPT/$i/docker-compose.override.yml" && rm -f -- "$OPT/$i/docker-compose.override.yml"
+    (cd "$OPT/$i" && timeout 300 docker compose up -d >/dev/null 2>&1) || echo "⚠ $i: não consegui reiniciar agora."
+    echo "  $i: WhatsApp desligado."
+  done
+  [ -f "$pasta/docker-compose.yml" ] && (cd "$pasta" && timeout 300 docker compose down -v --remove-orphans >/dev/null 2>&1) || true
+  docker rm -f prefichas-whatsapp >/dev/null 2>&1 || true
+  docker network rm "$rede" >/dev/null 2>&1 || true
+  rm -rf -- "$pasta"; rm -f -- "$conf"
+  echo "✓ WhatsApp removido."
+}
 
 # Número da versão de uma instalação (ex.: 2.38.0, do package.json); se não houver, o commit curto
 versao_de() { local v; v="$(jq -r '.version // empty' "$1/package.json" 2>/dev/null)"; [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { printf '%s' "$v"; return; }; git -C "$1" rev-parse --short HEAD 2>/dev/null || true; }
@@ -508,7 +531,6 @@ processar() { # arquivo do pedido
     email-aplicar) acao_email_aplicar >> "$log" 2>&1 && ok=1 ;;
     microsoft) acao_microsoft "$tmp" >> "$log" 2>&1 && ok=1 ;;
     quadrante) acao_quadrante "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    whatsapp) acao_whatsapp "$tmp" >> "$log" 2>&1 && ok=1 ;;
     apagar) acao_apagar "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-config) acao_backup_config "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-conectar) acao_backup_conectar >> "$log" 2>&1 && ok=1 ;;
@@ -548,14 +570,13 @@ coletar() {
     versao="$(versao_de "$OPT/$i")"; commit="$(commit_de "$OPT/$i")"
     saude=fora; curl -fsS -m 3 "http://127.0.0.1:${porta}/api/saude" >/dev/null 2>&1 && saude=ok
     mem="$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' 2>/dev/null | awk -v p="$proj" 'index($1,p"-")==1{split($2,a,"MiB"); s+=a[1]} END{if(s) printf "%.0f MB", s}')"
-    local msh=false mst msc msseg=false qd=false wa=false wae=desligado
-    if [ -n "$(valor_env "$i" WHATSAPP_TOKEN)" ]; then wa=true; wae="$(timeout 10 "$SCRIPTS_COMP/whatsapp-compartilhado.sh" estado "$i" 2>/dev/null | head -1 | tr -cd 'a-z')"; fi
+    local msh=false mst msc msseg=false qd=false
     case "$(valor_env "$i" MICROSOFT_HABILITADO)" in true|1|sim) msh=true ;; esac
     case "$(valor_env "$i" INTEGRACAO_QUADRANTE)" in true|1|sim) qd=true ;; esac
     mst="$(valor_env "$i" MICROSOFT_TENANT_ID)"; msc="$(valor_env "$i" MICROSOFT_CLIENT_ID)"; [ -n "$(valor_env "$i" MICROSOFT_CLIENT_SECRET)" ] && msseg=true
-    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"commit":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s},"whatsapp":{"habilitado":%s,"estado":%s}}' \
+    itens+=("$(printf '{"pasta":%s,"nome":%s,"url":%s,"publicacao":%s,"porta":%s,"versao":%s,"commit":%s,"saude":"%s","memoria":%s,"microsoft":{"habilitado":%s,"tenant_id":%s,"client_id":%s,"segredo":%s},"quadrante":{"habilitado":%s}}' \
       "$(json_str "$i")" "$(json_str "$nome")" "$(json_str "$url")" "$(json_str "$pub")" "${porta//[^0-9]/}" "$(json_str "$versao")" "$(json_str "$commit")" "$saude" "$(json_str "$mem")" \
-      "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg" "$qd" "$wa" "$(json_str "${wae:-indisponivel}")")")
+      "$msh" "$(json_str "$mst")" "$(json_str "$msc")" "$msseg" "$qd")")
   done
   local lista; lista="$(IFS=,; echo "${itens[*]:-}")"
   printf '{"coletado_em":"%s","instancias":[%s]}\n' "$(date -Iseconds)" "$lista" > "$ESTADO/instancias.json.tmp" && mv -f "$ESTADO/instancias.json.tmp" "$ESTADO/instancias.json"
@@ -604,6 +625,7 @@ case "${1:-pedidos}" in
       [ -n "$prox" ] || break
       processar "$prox"
     done ;;
-  coletar) remover_vpn_antiga 2>&1 | logger -t prefichas-gerenciador || true; coletar; rotina_diaria ;;
+  coletar) remover_vpn_antiga 2>&1 | logger -t prefichas-gerenciador || true
+    remover_whatsapp_antigo 2>&1 | logger -t prefichas-gerenciador || true; coletar; rotina_diaria ;;
   *) echo "Uso: $0 pedidos|coletar"; exit 1 ;;
 esac

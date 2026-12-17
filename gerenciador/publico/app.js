@@ -139,13 +139,6 @@ async function telaInstancias(area) {
           ? `Desligar a integração com o Quadrante em ${i.nome || i.pasta}? O Quadrante deixa de criar acampamentos e de tirar pessoas da fila. O sistema dele reinicia por alguns segundos.`
           : `Ligar a integração com o Quadrante em ${i.nome || i.pasta}? Aparece em Configurações a opção de gerar a chave para o Quadrante. O sistema dele reinicia por alguns segundos.`) },
         i.quadrante?.habilitado ? 'desligar' : 'ligar')),
-    h('td', {}, h('span', { class: `selo ${i.whatsapp?.estado === 'open' ? 'ok' : i.whatsapp?.habilitado ? 'neutro' : 'neutro'}` },
-      !i.whatsapp?.habilitado ? 'desligado' : ({ open: 'conectado', connecting: 'aguardando QR', close: 'ligado, sem número' }[i.whatsapp.estado] ?? 'ligado')), ' ',
-      h('button', { class: 'link', onclick: () => pedir({ acao: 'whatsapp', instancia: i.pasta, habilitar: !i.whatsapp?.habilitado },
-        i.whatsapp?.habilitado
-          ? `Desligar o WhatsApp de ${i.nome || i.pasta}? O número é desconectado e a instância é apagada; as mensagens dele param. O sistema reinicia por alguns segundos.`
-          : `Ligar o WhatsApp de ${i.nome || i.pasta}? Na primeira vez, o serviço de WhatsApp da VM é instalado (alguns minutos). Depois, o administrador do acampamento conecta o número dele em Configurações (QR code). Atenção: não é a API oficial do WhatsApp; use um número só do acampamento.`) },
-        i.whatsapp?.habilitado ? 'desligar' : 'ligar')),
     h('td', {}, h('button', { class: 'secundario', onclick: () => pedir({ acao: 'atualizar', instancia: i.pasta }, `Atualizar ${i.nome || i.pasta}? Faz backup antes.`) }, 'Atualizar'), ' ',
       h('button', { class: 'secundario', onclick: () => pedir({ acao: 'backup', instancia: i.pasta }, `Fazer backup de ${i.nome || i.pasta} agora?`) }, 'Backup'), ' ',
       ['cloudflare', 'direta'].includes(i.publicacao) && h('button', { class: 'secundario', onclick: () => { instanciaAlvo = i; tela = 'trocar-link'; desenhar() } }, 'Trocar link'), ' ',
@@ -155,7 +148,7 @@ async function telaInstancias(area) {
       h('div', {}, h('button', { class: 'secundario', onclick: () => pedir({ acao: 'atualizar-todas' }, 'Atualizar TODAS as instâncias, uma de cada vez (com backup)?') }, 'Atualizar todas'), ' ',
         h('button', { class: 'principal', onclick: () => { tela = 'nova'; desenhar() } }, '+ Nova instância'))),
     (d.instancias ?? []).length ? h('div', { class: 'tabela-wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, ...['Acampamento', 'Endereço', 'Situação', 'Versão', 'Memória', 'Porta', 'Login Microsoft', 'Quadrante', 'WhatsApp', 'Ações'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ...['Acampamento', 'Endereço', 'Situação', 'Versão', 'Memória', 'Porta', 'Login Microsoft', 'Quadrante', 'Ações'].map((t) => h('th', {}, t)))),
       h('tbody', {}, linhas))) : h('p', { class: 'dica' }, 'Nenhuma instância ainda (ou o servidor ainda não publicou a lista — aguarde 1 minuto).')))
 }
 async function pedir(pedido, confirmacao) {
