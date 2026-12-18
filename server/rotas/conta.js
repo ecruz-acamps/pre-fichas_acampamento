@@ -292,6 +292,7 @@ export default async function rotasConta(app) {
   app.put('/api/conta/certidao', { onRequest: [logado], config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (req, reply) => {
     const c = validarCertidao(req.body)
     if (!c) return reply.code(400).send({ mensagem: MENSAGEM_CERTIDAO_INVALIDA, erros: { certidao: MENSAGEM_CERTIDAO_INVALIDA } })
+    await pool.query(`delete from participantes_certidoes_rascunho where criado_em < now() - interval '1 day'`)   // quem não concluiu a inscrição
     await pool.query(
       `insert into participantes_certidoes_rascunho (participante_id, tipo, dados) values ($1, $2, $3)
        on conflict (participante_id) do update set tipo = excluded.tipo, dados = excluded.dados, criado_em = now()`,
