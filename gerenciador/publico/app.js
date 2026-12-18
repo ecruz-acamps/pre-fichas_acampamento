@@ -361,58 +361,6 @@ function telaRestaurar(area) {
     h('button', { class: 'link', type: 'button', onclick: () => { tela = 'backups'; desenhar() } }, 'cancelar')))
 }
 
-// ------------------------------------------------------------------ mensagens de aniversário (SMS pelo textbee.dev)
-async function telaMensagens(area) {
-  const [conf, previa, hist] = await Promise.all([api('GET', '/api/configuracoes'), api('GET', '/api/sms-previa').catch(() => ({})), api('GET', '/api/sms-historico').catch(() => ({}))])
-  const m = conf.sms ?? {}
-  const erros = {}; const aviso = h('div')
-  const lig = h('input', { type: 'checkbox', id: 'sms-ligado', ...(m.ligado ? { checked: true } : {}) })
-  const sair = h('input', { type: 'checkbox', id: 'sms-sair', ...(m.rodape_sair !== false ? { checked: true } : {}) })
-  const horaI = h('input', { id: 'hora', type: 'time', value: m.hora || '09:00' })
-  const lim = h('input', { id: 'limite_dia', type: 'number', min: '1', max: '10000', value: String(m.limite_dia ?? 200) })
-  const token = h('input', { id: 'token', type: 'password', autocomplete: 'off', placeholder: m.token_configurado ? '•••••••• (configurada — cole só para trocar)' : 'chave da API do textbee' })
-  const dev = h('input', { id: 'device_id', value: m.device_id || '', spellcheck: 'false', placeholder: '(opcional: usa o aparelho padrão)' })
-  const teste = h('input', { id: 'telefone_teste', value: m.telefone_teste || '', placeholder: '(48) 99999-0000' })
-  const ma = h('textarea', { id: 'modelo_aniversario', rows: '3', maxlength: '480', placeholder: 'Olá, {nome}! Hoje é o seu aniversário. Que Deus abençoe a sua vida e Nossa Senhora interceda por você. Parabéns! {comunidade}' })
-  ma.value = m.modelo_aniversario || ''
-  const mc = h('textarea', { id: 'modelo_acampamento', rows: '3', maxlength: '480', placeholder: 'Olá, {nome}! Hoje faz {anos} ano(s) que você viveu o {acampamento}. Que o fogo do Espírito Santo continue aceso em você! Deus te abençoe. {comunidade}' })
-  mc.value = m.modelo_acampamento || ''
-  area.append(h('section', { class: 'cartao' },
-    h('h2', {}, 'Mensagens de aniversário (SMS)'),
-    h('p', { class: 'dica' }, 'Todo dia, no horário escolhido, o painel lê os bancos de TODOS os acampamentos e envia pelo textbee.dev: parabéns no aniversário e no aniversário de acampamento (quem participou). Só campistas recebem. A mesma pessoa em mais de um acampamento recebe uma vez. Quem responder SAIR deixa de receber.'),
-    h('div', { class: 'grade-servidor' },
-      h('div', { class: 'metrica' }, h('b', {}, m.ligado ? `todo dia às ${m.hora}` : 'desligado'), h('span', {}, 'envio automático')),
-      h('div', { class: 'metrica' }, h('b', {}, m.token_configurado ? 'configurada' : 'não configurada'), h('span', {}, 'chave do textbee')),
-      h('div', { class: 'metrica' }, h('b', {}, String(m.bloqueados ?? 0)), h('span', {}, 'pediram para não receber')),
-      h('div', { class: 'metrica' }, h('b', {}, m.ultimo_dia || '—'), h('span', {}, 'último envio'))),
-    h('form', { onsubmit: (e) => { e.preventDefault(); enviarForm({ acao: 'sms-config', ligado: lig.checked, hora: horaI.value, limite_dia: Number(lim.value), token: token.value.trim(), device_id: dev.value.trim(),
-      telefone_teste: teste.value.trim(), modelo_aniversario: ma.value.trim(), modelo_acampamento: mc.value.trim(), rodape_sair: sair.checked }, aviso, erros) } },
-      h('div', { class: 'linha-2' }, campoF(erros, 'token', 'Chave da API do textbee', token, 'Em app.textbee.dev → API Keys. Fica só no servidor.'), campoF(erros, 'device_id', 'ID do aparelho', dev)),
-      campoF(erros, 'modelo_aniversario', 'Mensagem de aniversário', ma, 'Use {nome} (primeiro nome) e {comunidade} (nome do acampamento). Em branco = mensagem padrão (exemplo acima).'),
-      campoF(erros, 'modelo_acampamento', 'Mensagem de aniversário de acampamento', mc, 'Use {nome}, {anos}, {acampamento} (ex.: 16º Sênior) e {comunidade}.'),
-      h('div', { class: 'linha-2' }, campoF(erros, 'hora', 'Horário do envio', horaI), campoF(erros, 'limite_dia', 'Máximo de mensagens por dia', lim, 'O plano gratuito do textbee permite 50/dia e 300/mês.'), campoF(erros, 'telefone_teste', 'Telefone para teste', teste)),
-      h('label', { class: 'check' }, sair, ' Terminar cada mensagem com "Para não receber, responda SAIR." (recomendado — LGPD)'),
-      h('label', { class: 'check' }, lig, ' Enviar automaticamente todo dia'),
-      aviso, h('button', { class: 'principal', type: 'submit' }, 'Salvar')),
-    h('p', {},
-      h('button', { class: 'secundario', type: 'button', onclick: () => pedir({ acao: 'sms-enviar', previa: true }) }, 'Ver prévia de hoje (não envia)'), ' ',
-      h('button', { class: 'secundario', type: 'button', onclick: () => { const t = teste.value.trim() || prompt('Telefone para o teste (com DDD):'); if (t) pedir({ acao: 'sms-teste', telefone: t }) } }, 'Enviar mensagem de teste'), ' ',
-      h('button', { class: 'secundario', type: 'button', onclick: () => pedir({ acao: 'sms-enviar' }, 'Enviar AGORA as mensagens de hoje? Quem já recebeu hoje não recebe de novo.') }, 'Enviar as de hoje agora'), ' ',
-      h('button', { class: 'link', type: 'button', onclick: () => { const t = prompt('Telefone que NÃO deve mais receber (com DDD):'); if (t) pedir({ acao: 'sms-bloqueio', telefone: t, bloquear: true }) } }, 'bloquear um telefone'), ' ',
-      h('button', { class: 'link', type: 'button', onclick: () => { const t = prompt('Telefone que volta a receber (com DDD):'); if (t) pedir({ acao: 'sms-bloqueio', telefone: t, bloquear: false }) } }, 'desbloquear'))))
-
-  const tabela = (itens, colunas) => h('div', { class: 'tabela-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ...colunas.map(([t]) => h('th', {}, t)))),
-    h('tbody', {}, itens.map((x) => h('tr', {}, ...colunas.map(([, f]) => h('td', {}, f(x))))))))
-  const tipo = (t) => (t === 'aniversario' ? 'Aniversário' : 'Acampamento')
-  if (previa.mensagens) {
-    area.append(h('section', { class: 'cartao' }, h('h2', {}, `Prévia de ${previa.dia} (${previa.mensagens.length})`), h('p', { class: 'dica' }, `Gerada em ${dataHora(previa.gerada_em)}. Nada foi enviado.`),
-      previa.mensagens.length ? tabela(previa.mensagens, [['Tipo', (x) => tipo(x.tipo)], ['Acampamento', (x) => x.instancia], ['Nome', (x) => x.nome], ['Telefone', (x) => x.telefone], ['Mensagem', (x) => x.mensagem]]) : h('p', { class: 'dica' }, 'Ninguém para hoje.')))
-  }
-  const env = hist.mensagens ?? []
-  area.append(h('section', { class: 'cartao' }, h('h2', {}, `Enviadas hoje (${env.filter((x) => x.ok).length})`),
-    env.length ? tabela(env.slice().reverse(), [['Hora', (x) => x.hora], ['Tipo', (x) => tipo(x.tipo)], ['Acampamento', (x) => x.instancia], ['Nome', (x) => x.nome ?? ''], ['Telefone', (x) => x.telefone], ['Situação', (x) => (x.ok ? 'enviada ao textbee' : `falhou: ${x.erro ?? ''}`)]]) : h('p', { class: 'dica' }, 'Nenhuma mensagem enviada hoje.')))
-}
-
 // ------------------------------------------------------------------ nova instância
 function telaNova(area) {
   const erros = {}
@@ -619,7 +567,7 @@ async function desenhar() {
   app.replaceChildren(
     h('header', { class: 'topo' }, h('div', {}, h('h1', {}, 'Painel central'), h('small', {}, 'Acampamentos deste servidor')),
       h('div', {}, h('small', {}, usuario), ' ', h('button', { class: 'link', onclick: async () => { await api('POST', '/api/sair').catch(() => {}); usuario = null; desenhar() } }, 'Sair'))),
-    h('nav', { class: 'abas' }, aba('instancias', 'Instâncias'), aba('nova', 'Nova instância'), aba('tarefas', 'Tarefas'), aba('auditoria', 'Auditoria'), aba('backups', 'Backups'), aba('mensagens', 'Mensagens'), aba('configuracoes', 'Configurações')),
+    h('nav', { class: 'abas' }, aba('instancias', 'Instâncias'), aba('nova', 'Nova instância'), aba('tarefas', 'Tarefas'), aba('auditoria', 'Auditoria'), aba('backups', 'Backups'), aba('configuracoes', 'Configurações')),
     area)
   try {
     if (tela === 'nova') telaNova(area)
@@ -631,7 +579,6 @@ async function desenhar() {
     else if (tela === 'configuracoes') await telaConfiguracoes(area)
     else if (tela === 'backups') await telaBackups(area)
     else if (tela === 'restaurar' && restaurarAlvo) telaRestaurar(area)
-    else if (tela === 'mensagens') await telaMensagens(area)
     else await telaInstancias(area)
   } catch (e) {
     if (usuario) area.append(h('div', { class: 'alerta erro' }, e.message + (tela === 'tarefas' ? ' — tentando de novo…' : '')))

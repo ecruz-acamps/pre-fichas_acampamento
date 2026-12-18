@@ -487,16 +487,6 @@ Aba **Backups** do painel central. Os administradores dos acampamentos não veem
 
 **Restaurar:** em **Backups no OneDrive**, escolha o acampamento e o backup → **Restaurar…** → cole a chave de recuperação, digite o nome da pasta e confirme. Antes de restaurar, o sistema confere a chave, faz um backup de segurança local do banco atual e, se algo falhar, nada é alterado. **Servidor novo:** instale o painel, conecte o mesmo OneDrive, crie a instância com o **mesmo nome** (Nova instância) e restaure nela.
 
-## Painel da VM: mensagens de aniversário (SMS)
-
-Aba **Mensagens** do painel central, pelo **textbee.dev** (um celular Android com o app do textbee envia os SMS).
-
-**Preparar:** crie a conta no textbee, instale o app no celular e conecte-o; em **app.textbee.dev → API Keys**, crie uma chave. No painel, cole a chave (e o ID do aparelho, se tiver mais de um), confira as mensagens e use **Enviar mensagem de teste**. Depois marque **Enviar automaticamente todo dia** e escolha o horário.
-
-**Quem recebe:** só **campistas** (quem já participou) de todos os acampamentos: no aniversário e no aniversário de acampamento (pela data de início da edição). A mesma pessoa em dois acampamentos recebe uma vez. Quem responder **SAIR** (ou PARAR) deixa de receber; também dá para bloquear um número pelo painel.
-
-**Atenção ao plano do textbee:** o gratuito permite 50 mensagens por dia e 300 por mês. Com ~40 mil pessoas, os aniversários dos campistas passam disso: use o plano Pro (5.000/mês) ou maior e ajuste o **máximo por dia**. Use **Ver prévia de hoje** para saber quantas mensagens sairiam.
-
 ## Avisos no celular (situação da pré-ficha)
 
 - **Administrador:** em **Configurações → Área do participante**, marque **"Enviar aviso no celular quando a situação da pré-ficha mudar"** e salve. Vem desligado.

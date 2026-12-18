@@ -479,6 +479,16 @@ remover_whatsapp_antigo() {
   rm -rf -- "$pasta"; rm -f -- "$conf"
   echo "✓ WhatsApp removido."
 }
+# ---------------------------------------------------------------- Mensagens por SMS removidas (2.46.0)
+# Apaga a chave do textbee, a configuração, a lista de quem pediu para não receber (telefones), o controle de envios
+# e o histórico das mensagens. Idempotente.
+remover_sms_antigo() {
+  [ -e "$ETC/textbee.env" ] || [ -e "$ETC/sms.json" ] || [ -e "$ETC/sms-bloqueio.txt" ] || [ -e "$ETC/sms-enviados" ] \
+    || [ -e "$ESTADO/sms" ] || [ -e "$ESTADO/sms-previa.json" ] || [ -e "$ESTADO/.sms-dia" ] || return 0
+  rm -rf -- "$ETC/textbee.env" "$ETC/sms.json" "$ETC/sms-bloqueio.txt" "$ETC/sms-bloqueio.txt.novo" "$ETC/sms-enviados" \
+    "$ESTADO/sms" "$ESTADO/sms-previa.json" "$ESTADO/.sms-dia"
+  echo "✓ Mensagens por SMS removidas deste servidor."
+}
 
 # Número da versão de uma instalação (ex.: 2.38.0, do package.json); se não houver, o commit curto
 versao_de() { local v; v="$(jq -r '.version // empty' "$1/package.json" 2>/dev/null)"; [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { printf '%s' "$v"; return; }; git -C "$1" rev-parse --short HEAD 2>/dev/null || true; }
@@ -510,7 +520,7 @@ processar() { # arquivo do pedido
   fi
   local tmp; tmp="$(mktemp)"; cp "$arq" "$tmp"; rm -f "$arq"   # trabalha numa cópia do root
   acao="$(jq -r '.acao // empty' "$tmp")"; por="$(jq -r '.por // empty' "$tmp" | head -c 200)"
-  alvo="$(jq -r '.instancia // .nome // (if (.acao|startswith("cloudflare")) then "Cloudflare" elif (.acao|startswith("email")) then "E-mail" elif (.acao|startswith("tunel")) then "Túnel da Cloudflare" elif (.acao|startswith("backup-")) then "Backup na nuvem" elif (.acao|startswith("sms")) then "Mensagens" else "todas" end)' "$tmp" | head -c 120)"
+  alvo="$(jq -r '.instancia // .nome // (if (.acao|startswith("cloudflare")) then "Cloudflare" elif (.acao|startswith("email")) then "E-mail" elif (.acao|startswith("tunel")) then "Túnel da Cloudflare" elif (.acao|startswith("backup-")) then "Backup na nuvem" else "todas" end)' "$tmp" | head -c 120)"
   # "Esqueci minha senha" é pedido por uma página sem login: não vira tarefa (não enche a lista) e o link nunca é registrado
   if [ "$acao" = email-redefinicao ]; then acao_email_redefinicao "$tmp" 2>&1 | head -c 300; rm -f "$tmp"; return; fi
   inicio="$(date -Iseconds)"; log="$TAREFAS/$id.log"; : > "$log"
@@ -540,10 +550,6 @@ processar() { # arquivo do pedido
     backup-nuvem) acao_backup_nuvem "$tmp" >> "$log" 2>&1 && ok=1 ;;
     backup-listar) acao_backup_listar >> "$log" 2>&1 && ok=1 ;;
     backup-restaurar) acao_backup_restaurar "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    sms-config) acao_sms_config "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    sms-enviar) acao_sms_enviar "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    sms-teste) acao_sms_teste "$tmp" >> "$log" 2>&1 && ok=1 ;;
-    sms-bloqueio) acao_sms_bloqueio "$tmp" >> "$log" 2>&1 && ok=1 ;;
     trocar-link) acao_trocar_link "$tmp" >> "$log" 2>&1 && ok=1 ;;
     atualizar-todas)
       ok=1
@@ -626,6 +632,7 @@ case "${1:-pedidos}" in
       processar "$prox"
     done ;;
   coletar) remover_vpn_antiga 2>&1 | logger -t prefichas-gerenciador || true
-    remover_whatsapp_antigo 2>&1 | logger -t prefichas-gerenciador || true; coletar; rotina_diaria ;;
+    remover_whatsapp_antigo 2>&1 | logger -t prefichas-gerenciador || true
+    remover_sms_antigo 2>&1 | logger -t prefichas-gerenciador || true; coletar; rotina_diaria ;;
   *) echo "Uso: $0 pedidos|coletar"; exit 1 ;;
 esac
