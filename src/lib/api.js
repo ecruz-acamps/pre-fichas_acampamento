@@ -16,7 +16,7 @@ async function requisitar(metodo, url, corpo, arquivo, extra = {}) {
     headers: { 'X-Requested-With': 'fetch', ...extra },
   }
   if (arquivo) {
-    opcoes.headers['Content-Type'] = arquivo.type
+    opcoes.headers['Content-Type'] = extra['Content-Type'] ?? arquivo.type
     opcoes.body = arquivo
   } else if (corpo !== undefined) {
     opcoes.headers['Content-Type'] = 'application/json'

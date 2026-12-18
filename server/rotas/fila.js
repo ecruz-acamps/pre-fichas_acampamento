@@ -1,4 +1,4 @@
-import { CERTIDAO_CORPO_MAX, MENSAGEM_CERTIDAO_INVALIDA, enviarCertidao, salvarCertidao, validarCertidao } from '../certidao.js'
+import { MENSAGEM_CERTIDAO_INVALIDA, enviarCertidao, registrarLeitorCertidao, salvarCertidao, validarCertidao } from '../certidao.js'
 import { cabecalhosFoto } from '../foto.js'
 import { MODALIDADES, STATUS, rotuloDe } from '../../shared/opcoes.js'
 import { calcularIdade, modalidadesCompativeis } from '../../shared/util.js'
@@ -244,7 +244,8 @@ export default async function rotasFila(app) {
     if (!c) return reply.code(404).send({ mensagem: 'Sem certidão.' })
     return enviarCertidao(reply, c)
   })
-  app.put('/api/admin/pre-fichas/:id/certidao', { ...autenticado(), bodyLimit: CERTIDAO_CORPO_MAX, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  registrarLeitorCertidao(app)
+  app.put('/api/admin/pre-fichas/:id/certidao', { ...autenticado(), config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const id = Number(req.params.id)
     if (!Number.isInteger(id) || !(await podeVerFicha(pool, req.usuario, id))) {
       return reply.code(404).send({ mensagem: 'Pré-ficha não encontrada.' })

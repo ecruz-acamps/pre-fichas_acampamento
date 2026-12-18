@@ -81,10 +81,17 @@ export async function conferirCaptcha(cfg, token, ip) {
 /** Mesma pessoa já na fila (nome + data de nascimento), ou ficha ativa com o mesmo CPF? Devolve a ficha existente ou undefined. */
 export async function acharDuplicada(db, registro, cpf = null) {
   const { rows: [existente] } = await db.query(
-    `select id from pre_fichas
-      where status in ('aguardando', 'em_contato', 'confirmado', 'retirado')   -- retirada pela coordenação também bloqueia
-        and ((chave_local(nome_completo) = chave_local($1) and data_nascimento = $2) or ($3::text is not null and cpf = $3))
-      order by id limit 1`, [registro.nome_completo, registro.data_nascimento, cpf])
+    // union all (e não "or"): cada parte usa o seu índice, sem varrer a tabela a cada envio.
+    // Retirada pela coordenação também bloqueia.
+    `select id from (
+        select id from pre_fichas
+         where chave_local(nome_completo) = chave_local($1) and data_nascimento = $2
+           and status in ('aguardando', 'em_contato', 'confirmado', 'retirado')
+        union all
+        select id from pre_fichas
+         where $3::text is not null and cpf = $3
+           and status in ('aguardando', 'em_contato', 'confirmado', 'retirado')
+      ) d order by id limit 1`, [registro.nome_completo, registro.data_nascimento, cpf])
   return existente
 }
 /** Registra na ficha existente que alguém tentou enviar a mesma pessoa de novo (trilha de auditoria). */

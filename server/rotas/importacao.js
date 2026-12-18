@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { transacao } from '../db.js'
 import { aplicar, COLUNAS_DE_TIPO, COLUNAS_OBRIGATORIAS, desfazer, lerPlanilha, loteNovo, planejar, relatorios } from '../importacao.js'
 
-const MAX_ARQUIVO = 40 * 1024 * 1024
+const MAX_ARQUIVO = 20 * 1024 * 1024
 const VALIDADE_MS = 30 * 60 * 1000
 const RELATORIOS = ['quarentena.csv', 'ignoradas.csv', 'revisar.csv', 'resumo.txt']
 

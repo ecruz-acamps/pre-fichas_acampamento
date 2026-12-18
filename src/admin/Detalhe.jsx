@@ -6,7 +6,7 @@ import ConjugePreferencia from './ConjugePreferencia.jsx'
 import ModalidadeFicha from './ModalidadeFicha.jsx'
 import FichaImpressao from './FichaImpressao.jsx'
 import { SeloPreferencia } from './Preferencia.jsx'
-import { prepararCertidao } from '../lib/certidao.js'
+import { enviarCertidao, prepararCertidao } from '../lib/certidao.js'
 import { ESTADOS_CIVIS, MODALIDADES, SEXOS, STATUS, rotuloDe } from '../../shared/opcoes.js'
 import { calcularIdade, modalidadesCompativeis, formatarData, formatarDataHora, linkWhatsApp, mascaraCep, mascaraCpf, simNao } from '../../shared/util.js'
 
@@ -30,7 +30,7 @@ function CertidaoCasamento({ f, podeGerir, onMudou }) {
     setErro(''); setEnviando(true)
     try {
       const p = await prepararCertidao(arq)
-      await api.put(`/api/admin/pre-fichas/${f.id}/certidao`, { tipo: p.tipo, base64: p.base64 })
+      await enviarCertidao(api, `/api/admin/pre-fichas/${f.id}/certidao`, p)
       await recarregar()
     } catch (e) { setErro(e.dados?.mensagem || e.message || 'Não foi possível anexar.') } finally { setEnviando(false) }
   }

@@ -1210,11 +1210,18 @@ describe('API', { skip: pular }, () => {
       return { cpf, email, cookie, id, api: comoConta(cookie) }
     }
     const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n' + 'x'.repeat(200) + '\ntrailer << /Root 1 0 R >>\n%%EOF\n', 'latin1')
-    const CERTIDAO = { tipo: 'application/pdf', base64: PDF.toString('base64') }
-    const inscrever = (quem, conjuge, extra = {}) => quem.api('POST', '/api/conta/pre-ficha', {
-      ...FICHA, nome_completo: extra.nome ?? 'Casal Inscrito', email: quem.email, estado_civil: 'casado', modalidade: 'casais',
-      conjuge_cpf: mascara(conjuge), ...(extra.certidao === null ? {} : { certidao: extra.certidao ?? CERTIDAO }), ...extra.campos,
-    })
+    const binario = (cookie) => (url, corpo) => app.inject({ method: 'PUT', url, payload: corpo, headers: { ...cookie, 'content-type': 'application/octet-stream' } })
+    const enviarCertidaoConta = (quem, corpo) => binario({ ...H, cookie: quem.cookie })('/api/conta/certidao', corpo)
+    const inscrever = async (quem, conjuge, extra = {}) => {
+      if (extra.certidao !== null) {
+        const c = await enviarCertidaoConta(quem, extra.certidao ?? PDF)
+        assert.equal(c.statusCode, 200, c.body)
+      }
+      return quem.api('POST', '/api/conta/pre-ficha', {
+        ...FICHA, nome_completo: extra.nome ?? 'Casal Inscrito', email: quem.email, estado_civil: 'casado', modalidade: 'casais',
+        conjuge_cpf: mascara(conjuge), ...extra.campos,
+      })
+    }
 
     before(async () => {
       const a = await req('admin', 'POST', '/api/admin/acampamentos', { numero: 90, modalidade: 'senior' })
@@ -1303,11 +1310,14 @@ describe('API', { skip: pular }, () => {
       const esposa = await pessoa({ nome: 'Esposa Certidão', base: '200100321', camp: campSenior })
       const sem = await inscrever(marido, esposa.cpf, { nome: 'Marido Certidão', certidao: null })
       assert.equal(sem.statusCode, 400); assert.match(sem.json().erros.certidao, /Anexe a certidão/)
-      for (const ruim of [{ tipo: 'application/pdf', base64: Buffer.from('<html><script>alert(1)</script>' + 'x'.repeat(200)).toString('base64') },
-        { tipo: 'text/html', base64: PDF.toString('base64') }, { tipo: 'image/jpeg', base64: PDF.toString('base64') }, { tipo: 'application/pdf', base64: '!!!' }]) {
-        const r = await inscrever(marido, esposa.cpf, { nome: 'Marido Certidão', certidao: ruim })
+      for (const ruim of [Buffer.from('<html><script>alert(1)</script>' + 'x'.repeat(200)), Buffer.from('%PDF-' + 'x'.repeat(200)),
+        Buffer.from([0xff, 0xd8, ...Buffer.alloc(200)]), Buffer.from('!!!')]) {
+        const r = await enviarCertidaoConta(marido, ruim)
         assert.equal(r.statusCode, 400, r.body); assert.match(r.json().erros.certidao, /PDF ou como foto/)
       }
+      assert.equal((await enviarCertidaoConta(marido, Buffer.alloc(5 * 1024 * 1024, 1))).statusCode, 413)
+      // JSON grande na inscrição volta a ser recusado (limite padrão): a certidão não vem mais em base64
+      assert.equal((await marido.api('POST', '/api/conta/pre-ficha', { ...FICHA, lixo: 'x'.repeat(2 * 1024 * 1024) })).statusCode, 413)
       assert.equal((await pool.query(`select count(*)::int n from pre_fichas where cpf = $1 and modalidade = 'casais'`, [marido.cpf])).rows[0].n, 0)
       const ok = await inscrever(marido, esposa.cpf, { nome: 'Marido Certidão' })
       assert.equal(ok.statusCode, 201, ok.body)
@@ -1320,8 +1330,10 @@ describe('API', { skip: pular }, () => {
       assert.equal(arq.headers['x-content-type-options'], 'nosniff'); assert.match(arq.headers['cache-control'], /no-store/)
       assert.equal((await app.inject({ method: 'GET', url: `/api/admin/pre-fichas/${f.id}/certidao` })).statusCode, 401)
       // a equipe troca e remove, e fica no histórico
-      assert.equal((await req('admin', 'PUT', `/api/admin/pre-fichas/${f.id}/certidao`, { tipo: 'application/pdf', base64: 'abc' })).statusCode, 400)
-      assert.equal((await req('admin', 'PUT', `/api/admin/pre-fichas/${f.id}/certidao`, CERTIDAO)).statusCode, 200)
+      const admBin = (corpo) => app.inject({ method: 'PUT', url: `/api/admin/pre-fichas/${f.id}/certidao`, payload: corpo, headers: { ...como('admin'), 'content-type': 'application/octet-stream' } })
+      assert.equal((await admBin(Buffer.from('abc'.repeat(50)))).statusCode, 400)
+      assert.equal((await admBin(PDF)).statusCode, 200)
+      assert.equal((await pool.query('select count(*)::int n from participantes_certidoes_rascunho r join participantes p on p.id = r.participante_id where p.cpf = $1', [marido.cpf])).rows[0].n, 0)
       assert.equal((await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}`)).json().certidao.enviado_por, 'equipe')
       assert.equal((await req('admin', 'DELETE', `/api/admin/pre-fichas/${f.id}/certidao`)).statusCode, 200)
       assert.equal((await req('admin', 'GET', `/api/admin/pre-fichas/${f.id}/certidao`)).statusCode, 404)

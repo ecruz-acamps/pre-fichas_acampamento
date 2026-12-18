@@ -8,7 +8,7 @@ pg.types.setTypeParser(20, (v) => Number(v))
 const lerArrayBigint = pg.types.getTypeParser(1016)
 pg.types.setTypeParser(1016, (v) => lerArrayBigint(v).map((x) => (x === null ? null : Number(x))))
 
-export function criarPool(databaseUrl, { max = Number(process.env.DB_POOL_MAX) || 10 } = {}) {
+export function criarPool(databaseUrl, { max = Number(process.env.DB_POOL_MAX) || 5 } = {}) {
   return new pg.Pool({
     connectionString: databaseUrl,
     max,
