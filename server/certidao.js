@@ -4,20 +4,21 @@
 import { limparJpeg } from './foto.js'
 
 export const CERTIDAO_MAX_BYTES = 4 * 1024 * 1024
-/** Limite do corpo JSON das rotas que recebem a certidão (base64 aumenta ~4/3). */
-export const CERTIDAO_CORPO_MAX = Math.ceil(CERTIDAO_MAX_BYTES * 4 / 3) + 256 * 1024
 
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+/**
+ * O arquivo chega em binário (corpo = o próprio arquivo, application/octet-stream): sem base64 dentro de JSON,
+ * o que gastava ~4x o tamanho do arquivo em memória no servidor. O tipo é decidido pelo conteúdo, não pelo nome.
+ */
+export function registrarLeitorCertidao(app) {
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: CERTIDAO_MAX_BYTES }, (req, corpo, feito) => feito(null, corpo))
+}
 
-/** Recebe { tipo, base64 } e devolve { tipo, dados } pronto para guardar, ou null se o arquivo não for aceito. */
-export function validarCertidao(entrada) {
-  if (!entrada || typeof entrada !== 'object') return null
-  const { tipo, base64 } = entrada
-  if (typeof base64 !== 'string' || base64.length < 100 || base64.length > CERTIDAO_CORPO_MAX || !BASE64.test(base64)) return null
-  const buf = Buffer.from(base64, 'base64')
-  if (buf.length < 100 || buf.length > CERTIDAO_MAX_BYTES) return null
+/** Recebe o arquivo (Buffer) e devolve { tipo, dados } pronto para guardar, ou null se não for aceito. */
+export function validarCertidao(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 100 || buf.length > CERTIDAO_MAX_BYTES) return null
+  const tipo = buf.subarray(0, 5).toString('latin1') === '%PDF-' ? 'application/pdf'
+    : buf[0] === 0xff && buf[1] === 0xd8 ? 'image/jpeg' : null
   if (tipo === 'application/pdf') {
-    if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') return null
     if (!buf.subarray(Math.max(0, buf.length - 1024)).toString('latin1').includes('%%EOF')) return null
     return { tipo, dados: buf }
   }

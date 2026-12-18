@@ -9,7 +9,7 @@ import { carregarMarca } from '../marca.js'
 import { licencaAtivada } from '../licenca.js'
 import { acharDuplicada, anotarDuplicada, conferirCaptcha, limiteGlobalDe, registrarPreFicha } from './publico.js'
 import { fezSenior, validarCasais } from '../casais.js'
-import { CERTIDAO_CORPO_MAX, MENSAGEM_CERTIDAO_INVALIDA, salvarCertidao, validarCertidao } from '../certidao.js'
+import { MENSAGEM_CERTIDAO_INVALIDA, registrarLeitorCertidao, validarCertidao } from '../certidao.js'
 import { cabecalhosFoto, FOTO_MAX_BYTES, lerFoto, limparJpeg, removerFoto, salvarFoto } from '../foto.js'
 import { transacao } from '../db.js'
 import { chavesPush, chavesValidas, endpointValido, MAX_APARELHOS } from '../avisos.js'
@@ -287,10 +287,21 @@ export default async function rotasConta(app) {
     return { ok: true }
   })
 
+  // ------------------------------------------------------------ certidão de casamento (Casais), antes da inscrição
+  registrarLeitorCertidao(app)
+  app.put('/api/conta/certidao', { onRequest: [logado], config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const c = validarCertidao(req.body)
+    if (!c) return reply.code(400).send({ mensagem: MENSAGEM_CERTIDAO_INVALIDA, erros: { certidao: MENSAGEM_CERTIDAO_INVALIDA } })
+    await pool.query(
+      `insert into participantes_certidoes_rascunho (participante_id, tipo, dados) values ($1, $2, $3)
+       on conflict (participante_id) do update set tipo = excluded.tipo, dados = excluded.dados, criado_em = now()`,
+      [req.participante.id, c.tipo, c.dados])
+    return { ok: true }
+  })
+
   // ------------------------------------------------------------ inscrição
   app.post('/api/conta/pre-ficha', {
     onRequest: [logado],
-    bodyLimit: CERTIDAO_CORPO_MAX,   // a certidão de casamento (Casais) vem junto, em base64
     config: { rateLimit: { max: config.limiteEnviosPorHora, timeWindow: '1 hour' } },
   }, async (req, reply) => {
     if (!(await licencaAtivada(pool))) return reply.code(503).send({ mensagem: 'As inscrições ainda não estão disponíveis.' })
@@ -324,11 +335,10 @@ export default async function rotasConta(app) {
     }
     let certidao = null
     if (f.modalidade === 'casais' && !erros.modalidade) {
-      const veio = req.body?.certidao
-      if (veio) {
-        certidao = validarCertidao(veio)
-        if (!certidao) erros.certidao = MENSAGEM_CERTIDAO_INVALIDA
-      } else if (marca.casaisExigeCertidao !== false) erros.certidao = 'Anexe a certidão de casamento religioso.'
+      // enviada antes, em binário, por PUT /api/conta/certidao (fica guardada no banco, não na memória)
+      const { rows: [r] } = await pool.query(`select 1 from participantes_certidoes_rascunho where participante_id = $1 and criado_em > now() - interval '1 day'`, [id])
+      certidao = !!r
+      if (!certidao && marca.casaisExigeCertidao !== false) erros.certidao = 'Anexe a certidão de casamento religioso.'
     }
     if (Object.keys(erros).length) return reply.code(400).send({ mensagem: 'Dados inválidos.', erros })
     const registro = montarRegistro(f, marca.termos)
@@ -336,7 +346,14 @@ export default async function rotasConta(app) {
     if (r.id) {
       await pool.query('update participantes set dados = $1, nome = $2, data_nascimento = $3 where id = $4',
         [JSON.stringify(DADOS_GUARDADOS(f)), registro.nome_completo, registro.data_nascimento, id])
-      if (certidao) await salvarCertidao(pool, r.id, certidao, 'participante')
+      if (certidao) {
+        // copia dentro do banco: o arquivo não passa de novo pela memória do servidor
+        await pool.query(
+          `with r as (delete from participantes_certidoes_rascunho where participante_id = $2 returning tipo, dados)
+           insert into pre_fichas_certidoes (pre_ficha_id, tipo, dados, enviado_por) select $1, tipo, dados, 'participante' from r
+           on conflict (pre_ficha_id) do update set tipo = excluded.tipo, dados = excluded.dados, enviado_por = excluded.enviado_por, atualizado_em = now()`,
+          [r.id, id])
+      }
       if (casal) {
         falhasCasais.delete(id)
         await pool.query(

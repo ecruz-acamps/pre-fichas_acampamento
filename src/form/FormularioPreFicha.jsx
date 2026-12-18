@@ -1,4 +1,4 @@
-import { prepararCertidao } from '../lib/certidao.js'
+import { enviarCertidao, prepararCertidao } from '../lib/certidao.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { buscarCep } from '../lib/cep.js'
@@ -75,7 +75,7 @@ export default function FormularioPreFicha({ marca, modo = 'anonimo', inicial = 
   const cadastro = modo === 'cadastro'
   const [conta, setConta] = useState({ cpf: '', senha: '', confirmar: '' })   // acesso (só no modo cadastro)
   const [foto, setFoto] = useState(null)
-  const [certidao, setCertidao] = useState(null)   // { tipo, base64, nome, tamanho } (só Casais)
+  const [certidao, setCertidao] = useState(null)   // { tipo, blob, nome, tamanho } (só Casais)
   const [certidaoStatus, setCertidaoStatus] = useState('')
   const [f, setF] = useState(() => ({ ...INICIAL, ...(inicial ?? {}), aceites: [], website: '' }))
   const [erros, setErros] = useState({})
@@ -175,7 +175,10 @@ export default function FormularioPreFicha({ marca, modo = 'anonimo', inicial = 
         // conta + inscrição de uma vez; o e-mail da ficha é o login. A foto (opcional) vai logo depois, já com a conta criada.
         await api.post('/api/conta/cadastro', { cpf: conta.cpf, senha: conta.senha, ficha: f, ...(marca.captcha ? { captcha: captchaToken } : {}) })
         if (foto) await api.enviarArquivo('/api/conta/foto', foto).catch(() => {})
-      } else if (modo === 'nova') await api.post('/api/conta/pre-ficha', f.modalidade === 'casais' && certidao ? { ...f, certidao: { tipo: certidao.tipo, base64: certidao.base64 } } : f)
+      } else if (modo === 'nova') {
+        if (f.modalidade === 'casais' && certidao) await enviarCertidao(api, '/api/conta/certidao', certidao)
+        await api.post('/api/conta/pre-ficha', f)
+      }
       else await api.post('/api/pre-fichas', marca.captcha ? { ...f, captcha: captchaToken } : f)
     } catch (err) {
       setEnviando(false)

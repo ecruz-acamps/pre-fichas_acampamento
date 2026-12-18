@@ -28,7 +28,7 @@ export default function ImportarFichas() {
     if (!arquivo) return
     setErro(''); setFaltam([]); setSimulacao(null); setResultado(null); setConfirmei(false); setAviso('')
     if (!/\.(csv|xlsx)$/i.test(arquivo.name)) return setErro('Envie um arquivo .csv ou .xlsx (no Excel: Arquivo → Salvar como).')
-    if (arquivo.size > 40 * 1024 * 1024) return setErro('O arquivo tem mais de 40 MB.')
+    if (arquivo.size > 20 * 1024 * 1024) return setErro('O arquivo tem mais de 20 MB. Salve só a aba com as fichas ou exporte em CSV.')
     setLendo(true)
     try {
       const corpo = new Blob([arquivo], { type: 'application/octet-stream' })

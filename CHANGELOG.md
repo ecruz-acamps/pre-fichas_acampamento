@@ -1,5 +1,18 @@
 # Histórico de versões
 
+## 2.47.0 — Menos memória e mais rapidez (Etapa 1 da análise de 18/12)
+
+- **Banco e app com menos memória por acampamento:**
+  - Postgres ajustado para o tamanho real do banco: limite de 1 GB → 320 MB;
+  - app: limite de 768 MB → 384 MB;
+  - conexões ao banco: 10 → 5.
+  - Quem já tinha `MEMORIA_BANCO`, `MEMORIA_APP` ou `DB_POOL_MAX` no `.env` continua com o valor que definiu.
+- **Tela de Nomes:** mostra 300 nomes por vez, com **Mostrar mais**. A busca e o índice de letras continuam valendo para a lista inteira, e a exportação CSV continua completa.
+- **Envio de pré-ficha mais rápido:** a conferência de duplicata usa índice, sem ler a tabela inteira a cada envio (na base de teste, de 131 ms para menos de 1 ms).
+- **Desfazer importação grande:** novo índice no cônjuge da ficha; antes podia passar do tempo limite.
+- **Certidão de casamento (Casais):** o arquivo vai em binário, antes da inscrição, e fica guardado no banco até a inscrição ser aceita. Fotos da certidão são reduzidas para no máximo 1800 px.
+- **Importação de planilha:** arquivo de até 20 MB (antes 40 MB). Planilhas com 20 mil linhas ficam bem abaixo disso.
+
 ## 2.46.0 — WhatsApp automático (Evolution API) e mensagens por SMS removidos
 
 - Saiu o **WhatsApp automático** dos acampamentos, feito pela Evolution API:
