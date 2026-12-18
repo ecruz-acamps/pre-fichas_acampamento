@@ -213,15 +213,9 @@ test('integração com o Quadrante por acampamento: só instância que existe; o
   assert.equal((await fetch(`${url}/api/tarefas`, { method: 'POST', headers: H, body: JSON.stringify({ acao: 'quadrante', instancia: 'prefichas-sao-pedro', habilitar: true }) })).status, 401, 'sem login não liga nada')
 })
 
-test('WhatsApp por acampamento: só instância que existe (nunca as do sistema); o pedido leva só ligar/desligar', async () => {
+test('WhatsApp removido: o painel recusa o pedido de ligar/desligar', async () => {
   const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
-  for (const instancia of ['prefichas-nao-existe', '../../etc', 'prefichas-sao-pedro; id', 'prefichas-gerenciador', 'prefichas-tunel'])
-    assert.equal((await post({ acao: 'whatsapp', instancia, habilitar: true })).status, 400, instancia)
-  const antes = new Set(readdirSync(join(base_, 'pedidos')))
-  assert.equal((await post({ acao: 'whatsapp', instancia: 'prefichas-sao-pedro', habilitar: true, token: 'roubado', extra: '$(id)' })).status, 201)
-  const pedido = JSON.parse(readFileSync(join(base_, 'pedidos', readdirSync(join(base_, 'pedidos')).find((f) => !antes.has(f))), 'utf8'))
-  assert.deepEqual([pedido.acao, pedido.instancia, pedido.habilitar, pedido.token, pedido.extra], ['whatsapp', 'prefichas-sao-pedro', true, undefined, undefined])
-  assert.equal((await fetch(`${url}/api/tarefas`, { method: 'POST', headers: H, body: JSON.stringify({ acao: 'whatsapp', instancia: 'prefichas-sao-pedro', habilitar: true }) })).status, 401)
+  assert.equal((await post({ acao: 'whatsapp', instancia: 'prefichas-sao-pedro', habilitar: true })).status, 400)
 })
 
 test('apagar instância e trocar link: validam o pedido (nome digitado, instância que existe, endereço) e protegem o gerenciador e o proxy', async () => {
@@ -249,10 +243,10 @@ test('apagar instância e trocar link: validam o pedido (nome digitado, instânc
   const aud = readFileSync(join(base_, 'dados', 'auditoria.jsonl'), 'utf8'); assert.match(aud, /pedido-apagar/); assert.match(aud, /pedido-trocar-link/)
 })
 
-test('backup na nuvem e mensagens: o painel valida os pedidos e nunca registra a chave de recuperação, a chave do textbee nem o telefone completo', async () => {
+test('backup na nuvem: o painel valida os pedidos e nunca registra a chave de recuperação; pedidos de SMS são recusados', async () => {
   const post = (corpo) => fetch(`${url}/api/tarefas`, { method: 'POST', headers: { ...H, cookie: globalThis.cookie }, body: JSON.stringify(corpo) })
   const G1 = '11111111-2222-3333-4444-555555555555', G2 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-  const CHAVE = 'AGE-SECRET-KEY-1' + 'Q'.repeat(58), TOKEN = 'textbee-chave-secreta-0123456789'
+  const CHAVE = 'AGE-SECRET-KEY-1' + 'Q'.repeat(58)
   for (const ruim of [{ hora: '25:00' }, { tenant_id: 'x', client_id: G2 }, { client_id: '' }, { manter_diarios: 1 }, { manter_mensais: 99 }]) {
     assert.equal((await post({ acao: 'backup-config', ligado: true, hora: '02:30', tenant_id: G1, client_id: G2, manter_diarios: 14, manter_mensais: 6, ...ruim })).status, 400, JSON.stringify(ruim))
   }
@@ -262,19 +256,14 @@ test('backup na nuvem e mensagens: o painel valida os pedidos e nunca registra a
     assert.equal((await post({ ...rest, ...ruim })).status, 400, JSON.stringify(ruim))
   }
   assert.equal((await post(rest)).status, 201)
-  for (const ruim of [{ hora: '9h' }, { limite_dia: 0 }, { token: 'curta' }, { device_id: 'a b' }, { modelo_aniversario: 'x'.repeat(481) }, { telefone_teste: '123' }]) {
-    assert.equal((await post({ acao: 'sms-config', ligado: true, hora: '09:00', limite_dia: 100, ...ruim })).status, 400, JSON.stringify(ruim))
-  }
-  assert.equal((await post({ acao: 'sms-config', ligado: true, hora: '09:00', limite_dia: 100, token: TOKEN, telefone_teste: '(48) 99999-0000' })).status, 201)
-  assert.equal((await post({ acao: 'sms-teste', telefone: 'abc' })).status, 400)
-  assert.equal((await post({ acao: 'sms-bloqueio', telefone: '(48) 98888-1234', bloquear: true })).status, 201)
+  for (const acao of ['sms-config', 'sms-enviar', 'sms-teste', 'sms-bloqueio']) assert.equal((await post({ acao, telefone: '(48) 98888-1234', hora: '09:00' })).status, 400, `${acao}: mensagens por SMS removidas`)
   // nada sensível na lista de pendentes nem na auditoria
   const lista = JSON.stringify(await (await fetch(`${url}/api/tarefas`, { headers: { cookie: globalThis.cookie } })).json())
   const aud = readFileSync(join(base_, 'dados', 'auditoria.jsonl'), 'utf8')
-  for (const segredo of [CHAVE, TOKEN, '98888-1234', '988881234']) { assert.equal(lista.includes(segredo), false, segredo); assert.equal(aud.includes(segredo), false, segredo) }
-  assert.match(aud, /pedido-backup-restaurar/); assert.match(aud, /pedido-sms-bloqueio/)
+  for (const segredo of [CHAVE]) { assert.equal(lista.includes(segredo), false, segredo); assert.equal(aud.includes(segredo), false, segredo) }
+  assert.match(aud, /pedido-backup-restaurar/)
   // estados do painel: só com login
-  for (const rota of ['/api/backups', '/api/backup-chave', '/api/nuvem-codigo', '/api/sms-previa', '/api/sms-historico']) {
+  for (const rota of ['/api/backups', '/api/backup-chave', '/api/nuvem-codigo']) {
     assert.equal((await fetch(`${url}${rota}`)).status, 401, rota)
     assert.equal((await fetch(`${url}${rota}`, { headers: { cookie: globalThis.cookie } })).status, 200, rota)
   }

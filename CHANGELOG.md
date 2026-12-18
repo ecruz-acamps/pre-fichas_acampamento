@@ -1,5 +1,33 @@
 # Histórico de versões
 
+## 2.47.0 — Menos memória e mais rapidez (Etapa 1 da análise de 18/12)
+
+- **Banco e app com menos memória por acampamento:**
+  - Postgres ajustado para o tamanho real do banco: limite de 1 GB → 320 MB;
+  - app: limite de 768 MB → 384 MB;
+  - conexões ao banco: 10 → 5.
+  - Quem já tinha `MEMORIA_BANCO`, `MEMORIA_APP` ou `DB_POOL_MAX` no `.env` continua com o valor que definiu.
+- **Tela de Nomes:** mostra 300 nomes por vez, com **Mostrar mais**. A busca e o índice de letras continuam valendo para a lista inteira, e a exportação CSV continua completa.
+- **Envio de pré-ficha mais rápido:** a conferência de duplicata usa índice, sem ler a tabela inteira a cada envio (na base de teste, de 131 ms para menos de 1 ms).
+- **Desfazer importação grande:** novo índice no cônjuge da ficha; antes podia passar do tempo limite.
+- **Certidão de casamento (Casais):** o arquivo vai em binário, antes da inscrição, e fica guardado no banco até a inscrição ser aceita. Fotos da certidão são reduzidas para no máximo 1800 px.
+- **Importação de planilha:** arquivo de até 20 MB (antes 40 MB). Planilhas com 20 mil linhas ficam bem abaixo disso.
+
+## 2.46.0 — WhatsApp automático (Evolution API) e mensagens por SMS removidos
+
+- Saiu o **WhatsApp automático** dos acampamentos, feito pela Evolution API:
+  - a coluna **WhatsApp** do painel central;
+  - **Configurações → WhatsApp do acampamento** (conectar o número por QR code);
+  - as mensagens automáticas de mudança de situação e de posição na fila.
+- Saem também as **mensagens de aniversário por SMS** (textbee): a aba **Mensagens** do painel central e o envio diário agendado.
+- O que **continua**: o WhatsApp de contato do acampamento no formulário e os links de telefone nas fichas, que abrem uma conversa no WhatsApp do seu celular (wa.me). Eles não dependem da Evolution.
+- **Limpeza automática:** depois de atualizar o painel central, na coleta seguinte (em até 1 minuto), o servidor:
+  - desconecta o número de cada acampamento e apaga a instância dele;
+  - tira as chaves do WhatsApp do `.env` de cada acampamento, tira a rede do WhatsApp e reinicia o acampamento por alguns segundos;
+  - apaga o serviço da Evolution da VM (containers, banco e sessões) e a chave-mestra.
+- **Limpeza do SMS:** na mesma coleta, o servidor apaga a chave do textbee, a configuração, a lista de quem pediu para não receber (telefones), o controle de envios e o histórico das mensagens.
+- Ao atualizar o acampamento, a migração 030 apaga a fila de mensagens do WhatsApp (telefones e textos) e o controle de marcos da fila.
+
 ## 2.45.0 — VPN removida
 
 - O sistema não tem mais a VPN (FortiClient). O painel central continua abrindo pelo endereço HTTPS dele, com senha + código do autenticador.

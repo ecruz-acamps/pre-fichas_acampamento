@@ -1,4 +1,4 @@
-// Backup na nuvem (OneDrive, cifrado com age) e mensagens de aniversário (textbee), executados pelo executor do painel
+// Backup na nuvem (OneDrive, cifrado com age), executado pelo executor do painel
 // com Microsoft, OneDrive, textbee, docker e instâncias FALSOS:   node --test gerenciador/teste-rotinas.mjs
 // Precisa do programa "age" instalado (o instalador do painel instala).
 import { test, before } from 'node:test'
@@ -195,88 +195,20 @@ test('restaurar: confere a chave e o nome antes; faz backup de segurança local;
   assert.equal(spawnSync('grep', ['-rq', 'AGE-SECRET-KEY', D.dados, D.etc]).status, 1, 'a chave usada na restauração não fica gravada')
 })
 
-test('mensagens: só campistas, dedupe entre acampamentos, celular inválido e bloqueados fora; SAIR bloqueia; não repete no mesmo dia; limite', () => {
-  assert.equal(pedir({ acao: 'sms-config', ligado: false, hora: '09:00', limite_dia: 200, token: 'chave-textbee-0123456789', device_id: 'aparelho01', modelo_aniversario: '', modelo_acampamento: '' }).tarefa.situacao, 'concluida')
-  assert.equal(spawnSync('grep', ['-rq', 'chave-textbee', join(D.dados, 'estado')]).status, 1, 'a chave do textbee não vai para o estado do painel')
-  assert.equal(pedir({ acao: 'sms-bloqueio', telefone: '(48) 97777-0003', bloquear: true }).tarefa.situacao, 'concluida')
-  // prévia: nada enviado
-  const pv = pedir({ acao: 'sms-enviar', previa: true })
-  assert.equal(pv.tarefa.situacao, 'concluida', pv.log)
-  const prev = estado('sms-previa.json').mensagens
-  assert.deepEqual(prev.map((m) => `${m.tipo}:${m.nome}`).sort(), ['acampamento:João', 'aniversario:Maria', 'aniversario:Pedro'], 'Maria aparece uma vez (dois acampamentos), bloqueada e sem celular fora')
-  assert.ok(prev.every((m) => /••••\d{4}$/.test(m.telefone)), 'telefone mascarado no painel')
-  assert.equal(existsSync(FAKE) ? fake().sms.length : 0, 0)
-  // envio real, com uma resposta SAIR do Pedro recebida antes
-  mexerFake((e) => { e.recebidas = [{ sender: '+5511966660004', message: 'SAIR', direction: 'received' }] })
-  const r = pedir({ acao: 'sms-enviar' })
-  assert.equal(r.tarefa.situacao, 'concluida', r.log)
-  const enviados = fake().sms
-  assert.deepEqual(enviados.map((x) => x.recipients[0]).sort(), ['+5548988880002', '+5548999990001'])
-  assert.ok(enviados.every((x) => x.deviceId === 'aparelho01'))
-  const maria = enviados.find((x) => x.recipients[0] === '+5548999990001').message
-  assert.match(maria, /^Olá, Maria! Hoje é o seu aniversário/); assert.match(maria, /Acampamento A/); assert.match(maria, /responda SAIR\.$/)
-  assert.match(enviados.find((x) => x.recipients[0] === '+5548988880002').message, /3 ano\(s\) que você viveu o 16º Sênior/)
-  assert.match(readFileSync(join(D.etc, 'sms-bloqueio.txt'), 'utf8'), /\+5511966660004/, 'quem respondeu SAIR entra na lista')
-  // de novo no mesmo dia: nada
-  assert.equal(pedir({ acao: 'sms-enviar' }).tarefa.situacao, 'concluida'); assert.equal(fake().sms.length, 2)
-  const hist = readFileSync(join(D.dados, 'estado/sms', `${hoje}.jsonl`), 'utf8'); assert.doesNotMatch(hist, /99999-?0001|5548999990001/, 'histórico sem o telefone completo')
-})
-
-test('mensagens: limite diário e 429 do textbee param o envio; teste vai para o número pedido', () => {
-  writeFileSync(join(D.opt, 'prefichas-b/aniversarios.tsv'), ['Ana Um\t(21) 95555-0001', 'Bia Dois\t(21) 95555-0002', 'Caio Tres\t(21) 95555-0003'].map((l) => `aniversario\t${l}\t20\t`).join('\n') + '\n')
-  mexerFake((e) => { e.modo.limite = 3 })   // o textbee aceita só mais 1 (já há 2)
-  const r = pedir({ acao: 'sms-enviar' })
-  assert.match(r.log, /429/); assert.equal(fake().sms.length, 3)
-  mexerFake((e) => { e.modo = {} })
-  assert.equal(pedir({ acao: 'sms-config', ligado: false, hora: '09:00', limite_dia: 1, modelo_aniversario: '', modelo_acampamento: '' }).tarefa.situacao, 'concluida')
-  const r2 = pedir({ acao: 'sms-enviar' }); assert.match(r2.log, /Limite diário \(1\)/); assert.equal(fake().sms.length, 4)
-  const t = pedir({ acao: 'sms-teste', telefone: '(48) 91234-5678' }); assert.equal(t.tarefa.situacao, 'concluida', t.log)
-  assert.equal(fake().sms.at(-1).recipients[0], '+5548912345678'); assert.match(fake().sms.at(-1).message, /^\[TESTE\]/)
-})
-
-test('agendamento: no horário, o "coletar" enfileira o backup e as mensagens uma vez por dia (aparecem em Tarefas)', () => {
+test('agendamento: no horário, o "coletar" enfileira o backup uma vez por dia; as mensagens por SMS foram removidas e os arquivos delas são apagados', () => {
   writeFileSync(join(D.etc, 'backup.conf'), 'BACKUP_LIGADO=true\nBACKUP_HORA=00:00\nMANTER_DIARIOS=14\nMANTER_MENSAIS=6\n')
   writeFileSync(join(D.etc, 'sms.json'), JSON.stringify({ ligado: true, hora: '00:00', limite_dia: 10 }))
+  writeFileSync(join(D.etc, 'textbee.env'), 'TB_KEY=chave-textbee-0123456789\n')
+  writeFileSync(join(D.etc, 'sms-bloqueio.txt'), '+5548999990001\n')
+  mkdirSync(join(D.etc, 'sms-enviados'), { recursive: true }); mkdirSync(join(D.dados, 'estado', 'sms'), { recursive: true })
   for (const f of ['.backup-dia', '.sms-dia']) writeFileSync(join(D.dados, 'estado', f), '')
   executor('coletar')
   const acoes = () => readdirSync(join(D.dados, 'pedidos')).map((f) => JSON.parse(readFileSync(join(D.dados, 'pedidos', f), 'utf8')).acao).sort()
-  assert.deepEqual(acoes(), ['backup-nuvem', 'sms-enviar'])
-  executor('coletar'); assert.deepEqual(acoes(), ['backup-nuvem', 'sms-enviar'], 'só uma vez por dia')
+  assert.deepEqual(acoes(), ['backup-nuvem'])
+  executor('coletar'); assert.deepEqual(acoes(), ['backup-nuvem'], 'só uma vez por dia')
+  for (const f of ['sms.json', 'textbee.env', 'sms-bloqueio.txt', 'sms-enviados']) assert.equal(existsSync(join(D.etc, f)), false, f)
+  for (const f of ['sms', '.sms-dia']) assert.equal(existsSync(join(D.dados, 'estado', f)), false, f)
   const conf = estado('configuracoes.json')
-  assert.equal(conf.backup.ligado, true); assert.equal(conf.backup.conectado, true); assert.equal(conf.sms.token_configurado, true)
-  assert.equal(JSON.stringify(conf).includes('chave-textbee') || JSON.stringify(conf).includes('r-'), false, 'nenhum segredo no estado publicado')
-})
-
-test('aniversários pelo WhatsApp do PRÓPRIO acampamento quando conectado; sem WhatsApp, vai por SMS; desconectou no meio, cai para SMS', () => {
-  const WALOG = join(T, 'whatsapp-enviados.log')
-  // WhatsApp falso: só o Acampamento B está conectado; "enviar" registra instância, número e texto (pela entrada)
-  writeFileSync(join(D.comp, 'whatsapp-compartilhado.sh'), `#!/usr/bin/env bash
-case "$1" in
-  estado) [ "$2" = prefichas-b ] && echo open || echo desligado ;;
-  enviar) t="$(cat)"; [ -e ${T}/wa-cai ] && exit 3; printf '%s|%s|%s\\n' "$2" "$3" "$t" >> ${WALOG} ;;
-esac
-`); chmodSync(join(D.comp, 'whatsapp-compartilhado.sh'), 0o755)
-  assert.equal(pedir({ acao: 'sms-config', ligado: false, hora: '09:00', limite_dia: 200, modelo_aniversario: '', modelo_acampamento: '' }).tarefa.situacao, 'concluida')
-  writeFileSync(join(D.opt, 'prefichas-a/aniversarios.tsv'), 'aniversario\tLucia Aaa\t(48) 93333-1001\t30\t\n')
-  writeFileSync(join(D.opt, 'prefichas-b/aniversarios.tsv'), 'aniversario\tBruno Bbb\t(48) 93333-2001\t25\t\n')
-  const smsAntes = fake().sms.length
-  const r = pedir({ acao: 'sms-enviar' }, { PREFICHAS_WA_INTERVALO: '0' })
-  assert.equal(r.tarefa.situacao, 'concluida', r.log)
-  const wa = readFileSync(WALOG, 'utf8').trim().split('\n')
-  assert.ok(wa.every((l) => l.startsWith('prefichas-b|')), 'só o Acampamento B (conectado) usa WhatsApp, e só o dele')
-  const [inst, numero, texto] = wa.find((l) => l.includes('|5548933332001|')).split('|')
-  assert.deepEqual([inst, numero], ['prefichas-b', '5548933332001'], 'Bruno recebe pelo WhatsApp do Acampamento B')
-  assert.match(texto, /^Olá, Bruno! Hoje é o seu aniversário/); assert.match(texto, /Acampamento B/)
-  assert.match(texto, /avise a coordenação do acampamento\.$/); assert.doesNotMatch(texto, /SAIR/, 'no WhatsApp a resposta SAIR não é lida')
-  const sms = fake().sms.slice(smsAntes)
-  assert.deepEqual(sms.map((x) => x.recipients[0]), ['+5548933331001'], 'Lúcia (Acampamento A, sem WhatsApp) vai por SMS')
-  assert.match(r.log, /\d+ pelo WhatsApp dos acampamentos, 1 por SMS/)
-  assert.match(readFileSync(join(D.dados, 'estado/sms', `${hoje}.jsonl`), 'utf8'), /"canal":"whatsapp"/)
-  // o número do acampamento desconecta no meio: a mensagem vai por SMS
-  writeFileSync(join(T, 'wa-cai'), '')
-  writeFileSync(join(D.opt, 'prefichas-b/aniversarios.tsv'), 'aniversario\tCarla Ccc\t(48) 93333-2002\t22\t\n')
-  writeFileSync(join(D.opt, 'prefichas-a/aniversarios.tsv'), '')
-  const r2 = pedir({ acao: 'sms-enviar' }, { PREFICHAS_WA_INTERVALO: '0' })
-  assert.equal(r2.tarefa.situacao, 'concluida', r2.log)
-  assert.equal(fake().sms.at(-1).recipients[0], '+5548933332002'); assert.match(fake().sms.at(-1).message, /responda SAIR\.$/)
+  assert.equal(conf.backup.ligado, true); assert.equal(conf.backup.conectado, true); assert.equal(conf.sms, undefined)
+  assert.equal(JSON.stringify(conf).includes('r-'), false, 'nenhum segredo no estado publicado')
 })

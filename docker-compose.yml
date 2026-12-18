@@ -20,8 +20,15 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     logging: *logs
-    mem_limit: ${MEMORIA_BANCO:-1g}
-    shm_size: 256mb
+    mem_limit: ${MEMORIA_BANCO:-320m}
+    shm_size: 64mb
+    # Ajustado para um acampamento (o banco inteiro tem dezenas de MB): menos memória, mesma velocidade.
+    command: >
+      postgres -c shared_buffers=48MB -c effective_cache_size=192MB -c work_mem=4MB
+      -c maintenance_work_mem=32MB -c max_connections=20 -c max_wal_size=256MB
+      -c min_wal_size=32MB -c wal_buffers=1MB -c max_worker_processes=2
+      -c max_parallel_workers=1 -c max_parallel_workers_per_gather=0
+      -c autovacuum_max_workers=1 -c jit=off
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-prefichas}
       POSTGRES_USER: ${POSTGRES_USER:-prefichas}
@@ -48,13 +55,14 @@ services:
     image: ${IMAGEM_APP:-${COMPOSE_PROJECT_NAME:-pre-fichas}-app:latest}
     restart: unless-stopped
     logging: *logs
-    mem_limit: ${MEMORIA_APP:-768m}
+    mem_limit: ${MEMORIA_APP:-384m}
     depends_on:
       db:
         condition: service_healthy
     environment:
-      NODE_OPTIONS: --max-old-space-size=512
-      UV_THREADPOOL_SIZE: "8"
+      NODE_OPTIONS: --max-old-space-size=256
+      UV_THREADPOOL_SIZE: "4"
+      DB_POOL_MAX: ${DB_POOL_MAX:-5}
       DATABASE_URL: postgres://${POSTGRES_USER:-prefichas}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-prefichas}
       COOKIE_SEGURO: ${COOKIE_SEGURO:-true}
       PROXIES_CONFIAVEIS: "1"
@@ -88,10 +96,6 @@ services:
       MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
       # Integração com o Quadrante: ligada pelo painel central (Instâncias → Quadrante)
       INTEGRACAO_QUADRANTE: ${INTEGRACAO_QUADRANTE:-}
-      # WhatsApp do acampamento: ligado pelo painel central (Instâncias → WhatsApp); a rede vem do docker-compose.override.yml
-      WHATSAPP_URL: ${WHATSAPP_URL:-}
-      WHATSAPP_INSTANCIA: ${WHATSAPP_INSTANCIA:-}
-      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       # Aviso de atualização (GitHub)
       ATUALIZACAO_VERIFICAR: ${ATUALIZACAO_VERIFICAR:-true}
       ATUALIZACAO_REPO: ${ATUALIZACAO_REPO:-ecruz-acamps/pre-fichas_acampamento}

@@ -8,5 +8,5 @@ backups
 versao.json
 atualizacao
 
-# rede do WhatsApp (escrito pelo painel central só nos acampamentos com WhatsApp ligado)
+# ajustes locais do docker compose (não vão para o repositório)
 docker-compose.override.yml

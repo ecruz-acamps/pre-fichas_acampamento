@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api.js'
 import { CorTribo } from '../lib/marca.jsx'
 import { MODALIDADES, STATUS, rotuloDe } from '../../shared/opcoes.js'
@@ -12,6 +12,8 @@ const inicial = (nome) => {
   const c = normalizar(nome).trim().charAt(0).toUpperCase()
   return /[A-Z]/.test(c) ? c : '#'
 }
+// Linhas desenhadas por vez: com 20 mil nomes, desenhar todos travava celulares e consumia muita memória.
+const POR_PAGINA = 300
 const LETRAS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#']
 const acampamentosTexto = (parts) => (parts ?? [])
   .map((p) => `${p.numero}º ${rotuloDe(MODALIDADES, p.modalidade)}${p.tribo ? ` (${p.tribo})` : ''}`).join(', ')
@@ -27,6 +29,8 @@ export default function Nomes({ usuario, marca, nucleos, tipoFixo = null }) {
   const [campistas, setCampistas] = useState([])
   const [tipo, setTipo] = useState(tipoFixo ?? 'todos')
   const [busca, setBusca] = useState('')
+  const buscaAdiada = useDeferredValue(busca)   // digitar continua fluido enquanto a lista filtra
+  const [limite, setLimite] = useState(POR_PAGINA)
   const [selecionada, setSelecionada] = useState(null)
   const coordenador = usuario.papel === 'coordenador'
 
@@ -57,24 +61,42 @@ export default function Nomes({ usuario, marca, nucleos, tipoFixo = null }) {
     }
     for (const p of mapa.values()) p.nucleos = (p.ficha.nucleos ?? []).map(nomeNucleo).filter(Boolean)
     return [...mapa.values()]
-      .map((p) => ({ ...p, campista: p.participacoes.length > 0, letra: inicial(p.nome) }))
+      .map((p) => ({ ...p, campista: p.participacoes.length > 0, letra: inicial(p.nome),
+        texto: normalizar([p.nome, p.cidade, p.bairro, ...p.nucleos].join('\n')) }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }))
   }, [fichas, campistas, nucleos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const visiveis = useMemo(() => {
-    const t = normalizar(busca.trim())
+    const t = normalizar(buscaAdiada.trim())
     return pessoas.filter((p) => {
       if (tipo === 'prefichas' && (p.campista || !p.preficha)) return false
       if (tipo === 'campistas' && !p.campista) return false
-      return !t || [p.nome, p.cidade, p.bairro, ...p.nucleos].some((v) => normalizar(v).includes(t))
+      return !t || p.texto.includes(t)
     })
-  }, [pessoas, tipo, busca])
+  }, [pessoas, tipo, buscaAdiada])
+  useEffect(() => { setLimite(POR_PAGINA) }, [tipo, buscaAdiada])
 
+  // primeira posição de cada letra (para o índice) e grupos só das linhas desenhadas
+  const inicioLetra = useMemo(() => {
+    const m = new Map()
+    visiveis.forEach((p, i) => { if (!m.has(p.letra)) m.set(p.letra, i) })
+    return m
+  }, [visiveis])
   const porLetra = useMemo(() => {
     const g = new Map()
-    for (const p of visiveis) g.set(p.letra, [...(g.get(p.letra) ?? []), p])
+    for (const p of visiveis.slice(0, limite)) {
+      let lista = g.get(p.letra)
+      if (!lista) g.set(p.letra, (lista = []))
+      lista.push(p)
+    }
     return g
-  }, [visiveis])
+  }, [visiveis, limite])
+  function irPara(l) {
+    const i = inicioLetra.get(l)
+    if (i == null) return
+    if (i >= limite) setLimite(i + POR_PAGINA)
+    setTimeout(() => document.getElementById(`letra-${l}`)?.scrollIntoView({ behavior: 'smooth' }), 0)
+  }
 
   const total = {
     todos: pessoas.length,
@@ -137,8 +159,8 @@ export default function Nomes({ usuario, marca, nucleos, tipoFixo = null }) {
 
       <div className="indice-letras" aria-label="Ir para a letra">
         {LETRAS.map((l) => (
-          <a key={l} href={`#letra-${l}`} className={porLetra.has(l) ? '' : 'vazia'}
-            onClick={(e) => { e.preventDefault(); document.getElementById(`letra-${l}`)?.scrollIntoView({ behavior: 'smooth' }) }}>{l}</a>
+          <a key={l} href={`#letra-${l}`} className={inicioLetra.has(l) ? '' : 'vazia'}
+            onClick={(e) => { e.preventDefault(); irPara(l) }}>{l}</a>
         ))}
       </div>
 
@@ -171,6 +193,12 @@ export default function Nomes({ usuario, marca, nucleos, tipoFixo = null }) {
           </div>
         </section>
       ))}
+      {visiveis.length > limite && (
+        <p className="vazio">
+          Mostrando {limite} de {visiveis.length} nomes.{' '}
+          <button className="botao-secundario" onClick={() => setLimite((n) => n + POR_PAGINA * 3)}>Mostrar mais</button>
+        </p>
+      )}
       {!visiveis.length && <p className="vazio">Nenhum nome encontrado.</p>}
 
       {selecionada && (

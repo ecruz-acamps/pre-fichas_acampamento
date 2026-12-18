@@ -3,7 +3,7 @@
 import { inflateRawSync } from 'node:zlib'
 
 const MAX_ENTRADAS = 2000
-const MAX_DESCOMPACTADO = 150 * 1024 * 1024     // por arquivo dentro do zip
+const MAX_DESCOMPACTADO = 48 * 1024 * 1024      // por arquivo dentro do zip (20 mil linhas ficam bem abaixo)
 const MAX_LINHAS = 60000
 const MAX_COLUNAS = 200
 

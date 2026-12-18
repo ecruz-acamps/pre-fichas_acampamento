@@ -608,9 +608,6 @@ a.botao-secundario { text-decoration: none; display: inline-block; }
 .modalidade-ficha select { min-height: 36px; }
 .modalidade-ficha .erro { flex-basis: 100%; margin: 0; }
 
-/* WhatsApp do acampamento */
-.whatsapp-qr { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
-.whatsapp-qr img { background: #fff; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
 
 /* ---------- pendências da importação ---------- */
 .pendencias-abas { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }

@@ -2,8 +2,6 @@
 # Rotinas do painel central (carregado pelo gerenciador-executor.sh, roda como root):
 #   1) BACKUP NA NUVEM (OneDrive): todo dia, um backup por acampamento, CIFRADO com age antes de sair da VM
 #      (na VM fica só a chave PÚBLICA; a chave de recuperação aparece uma vez no painel e fica com o responsável).
-#   2) MENSAGENS DE ANIVERSÁRIO (SMS pelo textbee.dev): aniversário de vida e de acampamento dos CAMPISTAS
-#      de todos os acampamentos, com dedupe entre acampamentos, lista de quem pediu para não receber e limite diário.
 # Nada disso aparece para o administrador do acampamento: tudo é gerido pelo painel da VM.
 # Arquivos locais: nenhum dado em claro é gravado em disco (o dump vai do banco direto para o age); o temporário cifrado
 # é sempre o mesmo arquivo, sobrescrito a cada uso.
@@ -11,13 +9,8 @@
 NUVEM_ENV="$ETC/onedrive.env"          # OD_TENANT, OD_CLIENT, OD_REFRESH (token de atualização)
 CHAVE_PUB="$ETC/backup-chave.pub"      # chave pública do age
 BACKUP_CONF="$ETC/backup.conf"         # BACKUP_LIGADO, BACKUP_HORA, MANTER_DIARIOS, MANTER_MENSAIS
-TB_ENV="$ETC/textbee.env"              # TB_KEY, TB_DEVICE
-SMS_CONF="$ETC/sms.json"               # ligado, hora, modelos, limite, teste…
-SMS_BLOQ="$ETC/sms-bloqueio.txt"       # um telefone (E.164) por linha
-SMS_ENVIADOS="$ETC/sms-enviados"       # dedupe por dia (telefones completos ficam só aqui, pasta 700)
 GRAPH="${PREFICHAS_GRAPH_URL:-https://graph.microsoft.com/v1.0}"
 LOGIN_MS="${PREFICHAS_LOGIN_MS_URL:-https://login.microsoftonline.com}"
-TEXTBEE="${PREFICHAS_TEXTBEE_URL:-https://api.textbee.dev/api/v1}"
 PASTA_NUVEM="PreFichas-Backups"
 TMPD="$BASE/tmp"
 FUSO="America/Sao_Paulo"
@@ -245,154 +238,8 @@ acao_backup_restaurar() { # {instancia, arquivo (id), nome, chave, confirmar}
   echo "✓ $i restaurado a partir de $nome. O backup de segurança do banco anterior ficou em $OPT/$i/backups."
 }
 
-# ================================================================ Mensagens de aniversário (textbee.dev)
-sms_conf() { jq -r "$1" "$SMS_CONF" 2>/dev/null; }
-tb_req() { local m="$1" u="$2"; shift 2; printf 'header = "x-api-key: %s"\n' "$(conf_ler "$TB_ENV" TB_KEY)" | curl -sS -m 30 -K - -X "$m" "$@" "$u"; }
-# "(48) 99999-0000" → +5548999990000 ; vazio se não parecer celular brasileiro
-fone_e164() { local d; d="$(printf '%s' "$1" | tr -cd '0-9')"; d="${d#0}"
-  case "${#d}" in 10|11) printf '+55%s' "$d" ;; 12|13) [ "${d#55}" != "$d" ] && printf '+%s' "$d" ;; esac; }
-mascara() { local f="$1"; printf '%s••••%s' "${f:0:5}" "${f: -4}"; }
-primeiro_nome() { printf '%s' "$1" | awk '{print $1}' | LC_ALL=C.UTF-8 sed 's/.*/\L&/; s/^./\u&/'; }   # "MARIA" → "Maria" (UTF-8: acentos preservados)
-
-acao_sms_config() { # {ligado, hora, modelo_aniversario, modelo_acampamento, rodape_sair, limite_dia, telefone_teste, device_id, token?}
-  local p="$1" hora lim dev tok lig teste
-  hora="$(jq -r '.hora // "09:00"' "$p")"; lim="$(jq -r '.limite_dia // 200' "$p")"; dev="$(jq -r '.device_id // empty' "$p")"
-  tok="$(jq -r '.token // empty' "$p")"; lig="$(jq -r '.ligado // false' "$p")"; teste="$(jq -r '.telefone_teste // empty' "$p")"
-  casa "$hora" "$RE_HORA" || { echo "✗ Horário inválido (HH:MM)."; return 1; }
-  casa "$lim" '^[0-9]{1,5}$' && [ "$lim" -ge 1 ] || { echo "✗ Limite diário inválido."; return 1; }
-  [ -z "$dev" ] || casa "$dev" '^[A-Za-z0-9_-]{6,64}$' || { echo "✗ ID do aparelho inválido."; return 1; }
-  [ -z "$tok" ] || casa "$tok" '^[A-Za-z0-9._-]{16,200}$' || { echo "✗ Chave da API do textbee inválida."; return 1; }
-  [ -z "$teste" ] || [ -n "$(fone_e164 "$teste")" ] || { echo "✗ Telefone de teste inválido."; return 1; }
-  for c in modelo_aniversario modelo_acampamento; do
-    [ "$(jq -r ".$c // \"\" | length" "$p")" -le 480 ] || { echo "✗ Mensagem longa demais (máx. 480 letras)."; return 1; }
-  done
-  [ -n "$tok" ] && conf_gravar "$TB_ENV" TB_KEY "$tok"
-  conf_gravar "$TB_ENV" TB_DEVICE "$dev"
-  if [ "$lig" = true ] && [ -z "$(conf_ler "$TB_ENV" TB_KEY)" ]; then echo "✗ Informe a chave da API do textbee antes de ligar."; return 1; fi
-  ( umask 077; jq -c '{ligado: (.ligado == true), hora: (.hora // "09:00"), modelo_aniversario: (.modelo_aniversario // ""), modelo_acampamento: (.modelo_acampamento // ""),
-      rodape_sair: (.rodape_sair != false), limite_dia: ((.limite_dia // 200) | tonumber), telefone_teste: (.telefone_teste // "")}' "$p" > "$SMS_CONF.novo" ) && mv -f "$SMS_CONF.novo" "$SMS_CONF"
-  echo "✓ Mensagens de aniversário $([ "$lig" = true ] && echo "ligadas, todo dia às $hora" || echo desligadas)."
-}
-
-# destinatários de hoje: CAMPISTAS de todos os acampamentos (separados por \037: tipo, instância, nome, telefone, anos, edição, comunidade)
-sms_destinatarios() {
-  local i com tem_mod sql
-  for i in $(instancias); do
-    db_rodando "$i" || continue
-    com="$(valor_env "$i" NOME_ACAMPAMENTO)"
-    tem_mod="$(cd "$OPT/$i" && docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select to_regclass('"'"'public.modalidades'"'"') is not null"' 2>/dev/null | tr -d '[:space:]')"
-    sql="with hoje as (select (now() at time zone '$FUSO')::date d),
-      campistas as (select p.* from pre_fichas p where p.status = 'participou' or exists (select 1 from participacoes x where x.pre_ficha_id = p.id))
-      select 'aniversario', nome_completo, telefone, extract(year from age(d, data_nascimento))::int, '' from campistas, hoje
-       where data_nascimento is not null and telefone is not null and (to_char(data_nascimento, 'MM-DD') = to_char(d, 'MM-DD')
-         or (to_char(data_nascimento, 'MM-DD') = '02-29' and to_char(d, 'MM-DD') = '02-28' and extract(day from (date_trunc('year', d) + interval '1 month 28 days'))::int <> 29))
-      union all
-      select 'acampamento', p.nome_completo, p.telefone, (extract(year from d) - extract(year from a.data_inicio))::int,
-             a.numero || 'º ' || $([ "$tem_mod" = t ] && echo "coalesce((select m.rotulo from modalidades m where m.valor = a.modalidade), a.modalidade)" || echo "initcap(a.modalidade)")
-        from participacoes pa join pre_fichas p on p.id = pa.pre_ficha_id join acampamentos a on a.id = pa.acampamento_id, hoje
-       where a.data_inicio is not null and p.telefone is not null and to_char(a.data_inicio, 'MM-DD') = to_char(d, 'MM-DD') and a.data_inicio < d"
-    (cd "$OPT/$i" && printf '%s' "$sql" | docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "	" -v ON_ERROR_STOP=1') 2>/dev/null \
-      | awk -F'\t' -v i="$i" -v c="$com" 'NF>=4 {print $1"\037"i"\037"$2"\037"$3"\037"$4"\037"$5"\037"c}'   # separador \037: campos vazios não se juntam (TAB juntaria)
-  done
-}
-sms_texto() { # tipo nome anos edicao comunidade [canal] → mensagem final
-  local tipo="$1" nome anos="$3" ed="$4" com="$5" canal="${6:-sms}" m
-  nome="$(primeiro_nome "$2")"
-  if [ "$tipo" = aniversario ]; then m="$(sms_conf '.modelo_aniversario // ""')"
-    [ -n "$m" ] || m='Olá, {nome}! Hoje é o seu aniversário. Que Deus abençoe a sua vida e Nossa Senhora interceda por você. Parabéns! {comunidade}'
-  else m="$(sms_conf '.modelo_acampamento // ""')"
-    [ -n "$m" ] || m='Olá, {nome}! Hoje faz {anos} ano(s) que você viveu o {acampamento}. Que o fogo do Espírito Santo continue aceso em você! Deus te abençoe. {comunidade}'
-  fi
-  m="${m//\{nome\}/$nome}"; m="${m//\{anos\}/$anos}"; m="${m//\{acampamento\}/$ed}"; m="${m//\{comunidade\}/$com}"
-  if [ "$(sms_conf '.rodape_sair')" != false ]; then
-    # no WhatsApp a resposta "SAIR" não é lida pelo sistema: a pessoa avisa a coordenação (que põe na lista de não receber)
-    if [ "$canal" = whatsapp ]; then m="$m Para não receber estas mensagens, avise a coordenação do acampamento."; else m="$m Para não receber, responda SAIR."; fi
-  fi
-  printf '%s' "$m"
-}
-# WhatsApp do acampamento: conectado? (guardado por execução, para não perguntar à Evolution a cada mensagem)
-declare -A WA_ESTADO=()
-wa_conectado() { # instância
-  [ -n "${WA_ESTADO[$1]+x}" ] || WA_ESTADO[$1]="$(timeout 15 "$SCRIPTS_COMP/whatsapp-compartilhado.sh" estado "$1" 2>/dev/null | head -1)"
-  [ "${WA_ESTADO[$1]}" = open ]
-}
-wa_enviar_um() { # instância e164 mensagem → 0 se aceito; 3 se o número do acampamento desconectou
-  local rc=0; printf '%s' "$3" | timeout 60 "$SCRIPTS_COMP/whatsapp-compartilhado.sh" enviar "$1" "${2#+}" >/dev/null 2>&1 || rc=$?
-  [ "$rc" = 3 ] && WA_ESTADO[$1]=close
-  return "$rc"
-}
-sms_enviar_um() { # e164 mensagem → 0 se aceito; 2 se limite (429)
-  local corpo r dev; dev="$(conf_ler "$TB_ENV" TB_DEVICE)"
-  corpo="$(jq -nc --arg f "$1" --arg m "$2" --arg d "$dev" '{recipients:[$f], message:$m} + (if $d == "" then {} else {deviceId:$d} end)')"
-  r="$(tb_req POST "$TEXTBEE/gateway/send-sms" -H 'Content-Type: application/json' --data-binary "$corpo" -w '\n%{http_code}')" || return 1
-  case "$(printf '%s' "$r" | tail -1)" in 2??) return 0 ;; 429) return 2 ;; *) SMS_ERRO="$(printf '%s' "$r" | head -1 | jq -r '.error // .message // empty' 2>/dev/null | head -c 120)"; return 1 ;; esac
-}
-# respostas "SAIR" recebidas no aparelho entram na lista de bloqueio
-sms_ler_sair() {
-  local desde f r
-  desde="$(conf_ler "$TB_ENV" TB_LIDO_ATE)"; desde="${desde:-$(date -u -Iseconds -d '-2 days')}"
-  r="$(tb_req GET "$TEXTBEE/gateway/messages?direction=received&order=asc&limit=100&from=$(printf '%s' "$desde" | jq -sRr @uri)")" || return 0
-  printf '%s' "$r" | jq -r '.data[]? | select((.message // "") | ascii_downcase | test("^\\s*(sair|parar|pare|stop|cancelar|remover)\\b")) | .sender // empty' 2>/dev/null \
-    | while read -r f; do f="$(fone_e164 "$f")"; [ -n "$f" ] && ! grep -qx "$f" "$SMS_BLOQ" 2>/dev/null && { ( umask 077; echo "$f" >> "$SMS_BLOQ" ); echo "  $(mascara "$f") pediu para não receber (SAIR)."; }; done
-  conf_gravar "$TB_ENV" TB_LIDO_ATE "$(date -u -Iseconds)"
-}
-acao_sms_enviar() { # {previa?} — envia as mensagens de hoje (ou só gera a prévia)
-  local p="$1" previa hoje lim n=0 env=0 pul=0 tipo i nome fone anos ed com e164 chave msg hist prev="[]" rc
-  previa="$(jq -r '.previa // false' "$p")"; hoje="$(hoje_local)"; lim="$(sms_conf '.limite_dia // 200')"
-  local tem_sms=false wa_env=0 canal; [ -n "$(conf_ler "$TB_ENV" TB_KEY)" ] && tem_sms=true
-  mkdir -p "$SMS_ENVIADOS" && chmod 700 "$SMS_ENVIADOS"; mkdir -p "$ESTADO/sms"; hist="$ESTADO/sms/$hoje.jsonl"
-  [ "$previa" = true ] || sms_ler_sair
-  while IFS=$'\037' read -r tipo i nome fone anos ed com; do
-    [ -n "$tipo" ] || continue
-    e164="$(fone_e164 "$fone")"; [ -n "$e164" ] || { pul=$((pul + 1)); continue; }
-    chave="$e164|$tipo|$ed"
-    grep -qxF "$e164" "$SMS_BLOQ" 2>/dev/null && { pul=$((pul + 1)); continue; }
-    grep -qxF "$chave" "$SMS_ENVIADOS/$hoje" "$SMS_ENVIADOS/.previa-$hoje" 2>/dev/null && continue   # já enviada hoje (ou mesmo telefone em outro acampamento)
-    # canal: o WhatsApp DESTE acampamento, se conectado; senão SMS (textbee), se configurado
-    if wa_conectado "$i"; then canal=whatsapp; elif [ "$tem_sms" = true ]; then canal=sms; else canal=nenhum; fi
-    [ "$canal" != nenhum ] || [ "$previa" = true ] || { pul=$((pul + 1)); continue; }
-    n=$((n + 1)); msg="$(sms_texto "$tipo" "$nome" "$anos" "$ed" "$com" "$canal")"
-    if [ "$previa" = true ]; then
-      prev="$(printf '%s' "$prev" | jq -c --arg t "$tipo" --arg i "$i" --arg n "$(primeiro_nome "$nome")" --arg f "$(mascara "$e164")" --arg m "$msg" --arg c "$canal" '. + [{tipo:$t, instancia:$i, nome:$n, telefone:$f, mensagem:$m, canal:$c}]')"
-      ( umask 077; echo "$chave" >> "$SMS_ENVIADOS/.previa-$hoje" )   # dedupe da própria prévia
-      continue
-    fi
-    [ "$env" -lt "$lim" ] || { echo "⚠ Limite diário ($lim) atingido; o restante fica para amanhã."; break; }
-    if [ "$canal" = whatsapp ]; then wa_enviar_um "$i" "$e164" "$msg"; rc=$?; else sms_enviar_um "$e164" "$msg"; rc=$?; fi
-    if [ "$rc" = 3 ] && [ "$tem_sms" = true ]; then canal=sms; msg="$(sms_texto "$tipo" "$nome" "$anos" "$ed" "$com" sms)"; sms_enviar_um "$e164" "$msg"; rc=$?; fi   # o número desconectou no meio: vai por SMS
-    if [ "$rc" = 0 ]; then env=$((env + 1)); [ "$canal" = whatsapp ] && wa_env=$((wa_env + 1)); ( umask 077; echo "$chave" >> "$SMS_ENVIADOS/$hoje" )
-      jq -nc --arg h "$(date +%H:%M)" --arg t "$tipo" --arg i "$i" --arg n "$(primeiro_nome "$nome")" --arg f "$(mascara "$e164")" --arg c "$canal" '{hora:$h, tipo:$t, instancia:$i, nome:$n, telefone:$f, ok:true, canal:$c}' >> "$hist"
-    elif [ "$rc" = 2 ]; then echo "⚠ O textbee recusou por limite do plano (429). O restante fica para amanhã."; break
-    else jq -nc --arg h "$(date +%H:%M)" --arg t "$tipo" --arg i "$i" --arg f "$(mascara "$e164")" --arg e "${SMS_ERRO:-falhou}" '{hora:$h, tipo:$t, instancia:$i, telefone:$f, ok:false, erro:$e}' >> "$hist"
-    fi
-    # WhatsApp devagar (intervalo aleatório) para não arriscar o número do acampamento; SMS como antes
-    if [ "$canal" = whatsapp ]; then sleep "${PREFICHAS_WA_INTERVALO:-$((8 + RANDOM % 8))}"; else sleep "${PREFICHAS_SMS_INTERVALO:-2}"; fi
-  done < <(sms_destinatarios)
-  chmod 644 "$hist" 2>/dev/null || true
-  if [ "$previa" = true ]; then
-    : > "$SMS_ENVIADOS/.previa-$hoje"
-    jq -nc --arg em "$(date -Iseconds)" --arg d "$hoje" --argjson l "$prev" '{gerada_em:$em, dia:$d, mensagens:$l}' > "$ESTADO/sms-previa.json"; chmod 644 "$ESTADO/sms-previa.json"
-    echo "✓ Prévia de hoje: $n mensagem(ns) ($pul sem celular válido ou que pediram para não receber). Nada foi enviado."; return 0
-  fi
-  conf_gravar "$TB_ENV" TB_ULTIMO_DIA "$hoje"
-  echo "✓ Mensagens de hoje: $env enviada(s) ($wa_env pelo WhatsApp dos acampamentos, $((env - wa_env)) por SMS); $pul pulada(s) (sem celular válido, pediram para não receber ou acampamento sem WhatsApp conectado e sem SMS)."
-}
-acao_sms_teste() { # {telefone}
-  local f; f="$(fone_e164 "$(jq -r '.telefone // empty' "$1")")"; [ -n "$f" ] || { echo "✗ Telefone inválido."; return 1; }
-  [ -n "$(conf_ler "$TB_ENV" TB_KEY)" ] || { echo "✗ Configure a chave da API do textbee antes."; return 1; }
-  sms_enviar_um "$f" "[TESTE] $(sms_texto aniversario 'Maria' 30 '' 'Acampamento')" || { echo "✗ O textbee recusou: ${SMS_ERRO:-erro}."; return 1; }
-  echo "✓ Mensagem de teste enviada para $(mascara "$f") (confira no celular em alguns instantes)."
-}
-acao_sms_bloqueio() { # {telefone, bloquear}
-  local f b; f="$(fone_e164 "$(jq -r '.telefone // empty' "$1")")"; b="$(jq -r '.bloquear // true' "$1")"
-  [ -n "$f" ] || { echo "✗ Telefone inválido."; return 1; }
-  mkdir -p "$ETC" && chmod 700 "$ETC"; touch "$SMS_BLOQ" && chmod 600 "$SMS_BLOQ"
-  if [ "$b" = true ]; then grep -qxF "$f" "$SMS_BLOQ" || echo "$f" >> "$SMS_BLOQ"; echo "✓ $(mascara "$f") não recebe mais mensagens."
-  else grep -vxF "$f" "$SMS_BLOQ" > "$SMS_BLOQ.novo"; chmod 600 "$SMS_BLOQ.novo"; mv -f "$SMS_BLOQ.novo" "$SMS_BLOQ"; echo "✓ $(mascara "$f") voltou a receber."; fi
-}
-
 # ================================================================ situação para o painel e agendamento
-estado_rotinas_json() { # → {backup:{…}, sms:{…}} (sem segredos)
+estado_rotinas_json() { # → {backup:{…}} (sem segredos)
   od_carregar
   jq -nc \
     --arg bl "$(conf_ler "$BACKUP_CONF" BACKUP_LIGADO)" --arg bh "$(conf_ler "$BACKUP_CONF" BACKUP_HORA)" \
@@ -400,12 +247,8 @@ estado_rotinas_json() { # → {backup:{…}, sms:{…}} (sem segredos)
     --arg t "$OD_TENANT" --arg c "$OD_CLIENT" --arg conta "$(conf_ler "$NUVEM_ENV" OD_CONTA)" \
     --argjson con "$([ -n "$OD_REFRESH" ] && echo true || echo false)" --argjson ch "$([ -s "$CHAVE_PUB" ] && echo true || echo false)" \
     --argjson ult "$(jq -c . "$ESTADO/backup-ultimo.json" 2>/dev/null || echo null)" \
-    --argjson sc "$(jq -c '. ' "$SMS_CONF" 2>/dev/null || echo '{}')" \
-    --argjson tk "$([ -n "$(conf_ler "$TB_ENV" TB_KEY)" ] && echo true || echo false)" --arg dev "$(conf_ler "$TB_ENV" TB_DEVICE)" \
-    --argjson bq "$(grep -c . "$SMS_BLOQ" 2>/dev/null || echo 0)" --arg ud "$(conf_ler "$TB_ENV" TB_ULTIMO_DIA)" \
     '{backup: {ligado: ($bl == "true"), hora: (if $bh == "" then "02:30" else $bh end), manter_diarios: (($md | tonumber?) // 14), manter_mensais: (($mm | tonumber?) // 6),
-               tenant_id: $t, client_id: $c, conectado: $con, conta: $conta, chave_definida: $ch, ultimo: $ult},
-      sms: ($sc + {token_configurado: $tk, device_id: $dev, bloqueados: $bq, ultimo_dia: $ud})}'
+               tenant_id: $t, client_id: $c, conectado: $con, conta: $conta, chave_definida: $ch, ultimo: $ult}}'
 }
 # chamada pelo "coletar" (a cada minuto): no horário configurado, enfileira o pedido do dia (aparece em Tarefas)
 rotina_diaria() {
@@ -416,8 +259,5 @@ rotina_diaria() {
   pedir() { local id; id="$(cat /proc/sys/kernel/random/uuid)"; jq -nc --arg a "$1" --arg em "$(date -Iseconds)" '{acao:$a, por:"agendamento", pedido_em:$em}' > "$PEDIDOS/$id.json"; }
   if [ "$(conf_ler "$BACKUP_CONF" BACKUP_LIGADO)" = true ] && [ ! "$agora" \< "$(conf_ler "$BACKUP_CONF" BACKUP_HORA)" ] && [ "$(cat "$ESTADO/.backup-dia" 2>/dev/null)" != "$hoje" ]; then
     echo "$hoje" > "$ESTADO/.backup-dia"; pedir backup-nuvem
-  fi
-  if [ "$(sms_conf '.ligado')" = true ] && [ ! "$agora" \< "$(sms_conf '.hora // "09:00"')" ] && [ "$(cat "$ESTADO/.sms-dia" 2>/dev/null)" != "$hoje" ]; then
-    echo "$hoje" > "$ESTADO/.sms-dia"; pedir sms-enviar
   fi
 }
